@@ -10,6 +10,8 @@ import { TextField } from "../components/Field";
 import { MessageList } from "../components/MessageList";
 import { NumberField } from "../components/NumberField";
 import { PlotlyChart } from "../components/PlotlyChart";
+import { ResultInWords } from "../components/ResultInWords";
+import { TechnicalDetails } from "../components/TechnicalDetails";
 import {
   buildSubgroupFamily,
   DEFAULT_SUBGROUP_ROWS,
@@ -22,7 +24,15 @@ import {
 import { fmt, fmtCi, fmtPercent } from "../lib/format";
 import { HELP } from "../lib/help";
 import { describeWarning } from "../lib/sentences";
+import { describeSubgroups } from "../lib/planSentences";
 import type { ForestRowT, SubgroupsResponse, Summary } from "../types";
+
+// The answer with the inputs that produced it: the form may change afterwards.
+interface CompletedRun {
+  response: SubgroupsResponse;
+  rows: SubgroupRowForm[];
+  alpha: number;
+}
 
 const NO_ERRORS: MappedSubgroupErrors = { rows: {}, general: [] };
 
@@ -68,7 +78,7 @@ function forestTraces(rows: ForestRowT[]): unknown[] {
 export function RiskSubgroups() {
   const [rows, setRows] = useState<SubgroupRowForm[]>(DEFAULT_SUBGROUP_ROWS);
   const [shared, setShared] = useState<SubgroupSharedForm>(DEFAULT_SUBGROUP_SHARED);
-  const [results, setResults] = useState<SubgroupsResponse | null>(null);
+  const [results, setResults] = useState<CompletedRun | null>(null);
   const [errors, setErrors] = useState<MappedSubgroupErrors>(NO_ERRORS);
   const [running, setRunning] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -115,7 +125,7 @@ export function RiskSubgroups() {
     setFailure(null);
     try {
       const response = await api.subgroups(buildSubgroupFamily(shared, rows));
-      setResults(response);
+      setResults({ response, rows, alpha: shared.alpha });
     } catch (error) {
       setResults(null);
       if (error instanceof ApiValidationError) {
@@ -261,7 +271,7 @@ export function RiskSubgroups() {
           {failure}
         </p>
       )}
-      {results && <Results response={results} />}
+      {results && <Results {...results} />}
     </section>
   );
 }
@@ -277,11 +287,12 @@ function summaryCells(summary: Summary) {
   ];
 }
 
-function Results({ response }: { response: SubgroupsResponse }) {
+function Results({ response, rows, alpha }: CompletedRun) {
   const aggregateCells = summaryCells(response.aggregate.summary);
 
   return (
     <div data-testid="results">
+      <ResultInWords words={describeSubgroups(response, rows, alpha)} />
       <div className="table-wrap">
         <table data-testid="subgroup-table">
           <thead>
@@ -331,27 +342,35 @@ function Results({ response }: { response: SubgroupsResponse }) {
       </p>
 
       <div className="plots">
-        <PlotlyChart
-          testId="forest"
-          data={forestTraces(response.plots.forest.rows)}
-          layout={{
-            title: { text: "Relative risk by subgroup (forest plot)" },
-            xaxis: { title: { text: "relative risk (RR, log scale)" }, type: "log" },
-            yaxis: { autorange: "reversed", automargin: true },
-            shapes: [
-              {
-                type: "line",
-                x0: 1,
-                x1: 1,
-                yref: "paper",
-                y0: 0,
-                y1: 1,
-                line: { color: "#64748b", dash: "dash", width: 1.5 },
-              },
-            ],
-            showlegend: false,
-          }}
-        />
+        <figure>
+          <PlotlyChart
+            testId="forest"
+            data={forestTraces(response.plots.forest.rows)}
+            layout={{
+              title: { text: "Relative risk by subgroup (forest plot)" },
+              xaxis: { title: { text: "relative risk (RR, log scale)" }, type: "log" },
+              yaxis: { autorange: "reversed", automargin: true },
+              shapes: [
+                {
+                  type: "line",
+                  x0: 1,
+                  x1: 1,
+                  yref: "paper",
+                  y0: 0,
+                  y1: 1,
+                  line: { color: "#64748b", dash: "dash", width: 1.5 },
+                },
+              ],
+              showlegend: false,
+            }}
+          />
+          <figcaption>
+            Each mark is the average relative risk of a subgroup, and its line contains the results of 95
+            of 100 simulated trials. Left of the dashed line there were fewer events with the treatment. A
+            line that crosses it means that trials of that size can point the wrong way. The red diamond is
+            the whole trial.
+          </figcaption>
+        </figure>
       </div>
 
       <MessageList
@@ -362,12 +381,7 @@ function Results({ response }: { response: SubgroupsResponse }) {
         testId="subgroup-warnings"
       />
       <MessageList kind="note" messages={response.notes} testId="subgroup-notes" />
-      <p className="manifest" data-testid="manifest">
-        {response.manifest.n_simulations.toLocaleString()} simulations per subgroup · seed{" "}
-        {response.manifest.random_seed ?? "none"} · {response.manifest.rng_algorithm} ·
-        spec {response.manifest.spec_version} · input{" "}
-        {response.manifest.input_hash.slice(0, 12)}…
-      </p>
+      <TechnicalDetails manifest={response.manifest} />
     </div>
   );
 }

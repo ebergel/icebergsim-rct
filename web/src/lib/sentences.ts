@@ -6,10 +6,13 @@ import type { SimulationResponse } from "../types";
 import { fmt, fmtPercent } from "./format";
 
 // The inputs of the run being described (not the live form, which may have changed since).
-export interface Scenario {
-  totalN: number;
+export interface Risks {
   controlRisk: number;
   interventionRisk: number;
+}
+
+export interface Scenario extends Risks {
+  totalN: number;
 }
 
 export type Effect = "benefit" | "harm" | "none";
@@ -29,7 +32,7 @@ export interface CardText {
 
 type Interval = [number | null, number | null];
 
-export function effectOf({ controlRisk, interventionRisk }: Scenario): Effect {
+export function effectOf({ controlRisk, interventionRisk }: Risks): Effect {
   if (controlRisk === interventionRisk) return "none";
   return interventionRisk < controlRisk ? "benefit" : "harm";
 }
@@ -119,7 +122,7 @@ export function describeComparison(
   };
 }
 
-function trials(share: number): string {
+export function trials(share: number): string {
   const { some } = outOf100(share);
   return share <= 0 || share >= 1
     ? `${some} of the simulated trials`
@@ -137,17 +140,27 @@ function measuredTwice(before: number | null, after: number | null): string[] {
   ];
 }
 
-function setupSentence(scenario: Scenario, effect: Effect, nSimulations: number): string {
-  const trials = `You simulated ${count(nSimulations)} trials with ${count(scenario.totalN)} patients each.`;
-  const control = risk(scenario.controlRisk);
-  const treated = risk(scenario.interventionRisk);
+export function setupSentence(
+  scenario: Scenario,
+  effect: Effect,
+  nSimulations: number,
+): string {
+  return (
+    `You simulated ${count(nSimulations)} trials with ${count(scenario.totalN)} patients each. ` +
+    effectClause(scenario, effect)
+  );
+}
+
+export function effectClause({ controlRisk, interventionRisk }: Risks, effect: Effect): string {
+  const control = risk(controlRisk);
+  const treated = risk(interventionRisk);
   switch (effect) {
     case "benefit":
-      return `${trials} In all of them the treatment really works: it lowers the risk of the event (a stroke, for example) from ${control} to ${treated}.`;
+      return `In all of them the treatment really works: it lowers the risk of the event (a stroke, for example) from ${control} to ${treated}.`;
     case "harm":
-      return `${trials} In all of them the treatment really does harm: it raises the risk of the event (a stroke, for example) from ${control} to ${treated}.`;
+      return `In all of them the treatment really does harm: it raises the risk of the event (a stroke, for example) from ${control} to ${treated}.`;
     case "none":
-      return `${trials} In all of them the treatment does nothing: the risk of the event (a stroke, for example) is ${control} in both groups.`;
+      return `In all of them the treatment does nothing: the risk of the event (a stroke, for example) is ${control} in both groups.`;
   }
 }
 
@@ -201,7 +214,7 @@ function spreadSentences(meanArr: number | null, interval: Interval): string[] {
       ];
 }
 
-function falseAlarmSentences(typeIError: number | null, effect: Effect): string[] {
+export function falseAlarmSentences(typeIError: number | null, effect: Effect): string[] {
   if (typeIError === null || effect === "none") return [];
   if (typeIError <= 0) {
     return [
@@ -370,12 +383,12 @@ function clippedRates(share: number): string {
 
 // --- wording helpers ----------------------------------------------------------------------------
 
-function count(value: number): string {
+export function count(value: number): string {
   return value.toLocaleString("en-US");
 }
 
 // 0.07 * 100 is 7.000000000000001 in floating point; two decimals are enough for a risk.
-function risk(value: number): string {
+export function risk(value: number): string {
   return `${Number((value * 100).toFixed(2))}%`;
 }
 
@@ -383,6 +396,6 @@ function magnitude(value: number): string {
   return Math.abs(value * 100).toFixed(1);
 }
 
-function lowerFirst(text: string): string {
+export function lowerFirst(text: string): string {
   return text.charAt(0).toLowerCase() + text.slice(1);
 }

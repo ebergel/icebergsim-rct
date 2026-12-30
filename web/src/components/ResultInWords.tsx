@@ -1,13 +1,21 @@
+import { useId } from "react";
 import type { ResultWords } from "../lib/sentences";
 
-export function ResultInWords({ words, lesson }: { words: ResultWords; lesson?: string }) {
+export function ResultInWords({
+  words,
+  lesson,
+  title = "What this result means",
+  testId = "result-in-words",
+}: {
+  words: ResultWords;
+  lesson?: string;
+  title?: string;
+  testId?: string;
+}) {
+  const titleId = useId();
   return (
-    <section
-      className="words"
-      aria-labelledby="result-in-words-title"
-      data-testid="result-in-words"
-    >
-      <h2 id="result-in-words-title">What this result means</h2>
+    <section className="words" aria-labelledby={titleId} data-testid={testId}>
+      <h2 id={titleId}>{title}</h2>
       <p>{words.setup}</p>
       <p className="words-headline">{words.headline}</p>
       {lesson && (

@@ -49,7 +49,7 @@ export function HelpPage({ onOpen }: { onOpen: (page: PageKey) => void }) {
         <h3>{PAGES.title}</h3>
         <p>
           If this is your first visit, start with the examples on Quick Trial. On every page, the
-          “?” next to a field explains it.
+          “?” next to a field explains it, and the result starts with a short text in plain words.
         </p>
         <div className="guides">
           {PAGE_GUIDES.map((guide) => (

@@ -127,6 +127,10 @@ describe("ClusterTrials", () => {
     expect(screen.getByTestId("results")).not.toHaveTextContent(/SPEC|AXIOMS|§/);
     expect(formula).toHaveTextContent("196.221");
 
+    expect(screen.getByTestId("result-in-words")).toHaveTextContent(
+      "Between 38 and 41 of 100 trials like this one would detect the difference",
+    );
+
     // Simulated-design cards render the server summary verbatim.
     const simCards = screen.getByTestId("sim-cards");
     expect(simCards).toHaveTextContent("20.0% / 10.0%");
@@ -259,6 +263,12 @@ describe("ClusterTrials pre/post design", () => {
     expect(await screen.findByTestId("pre-post-results")).toBeInTheDocument();
     // Sample-size cards from the §15.1 formula fixture.
     expect(within(screen.getByTestId("pre-post-size-cards")).getByText("8")).toBeInTheDocument();
+    expect(screen.getByTestId("pre-post-in-words")).toHaveTextContent(
+      "Comparing each cluster with itself, about 62 of 100",
+    );
+    // Two blocks of words on one page: each heading names its own block.
+    const titles = screen.getAllByRole("region").map((r) => r.getAttribute("aria-labelledby"));
+    expect(new Set(titles).size).toBe(titles.length);
     // Both analyses with fixture powers.
     const table = screen.getByTestId("pre-post-analysis-table");
     expect(table).toHaveTextContent("62.0%");

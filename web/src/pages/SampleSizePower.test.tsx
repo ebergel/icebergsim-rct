@@ -68,9 +68,12 @@ describe("SampleSizePower", () => {
     // Server values rendered verbatim.
     expect(screen.getByText("394")).toBeInTheDocument(); // total N card
     expect(screen.getByText("197 / 197")).toBeInTheDocument(); // per-arm card
-    expect(screen.getByText("196.222")).toBeInTheDocument(); // unrounded n, 3 decimals
     expect(screen.getByTestId("formula")).toHaveTextContent(
       "normal_approximation_two_proportions",
+    );
+    expect(screen.getByTestId("formula")).toHaveTextContent("196.222"); // unrounded n
+    expect(screen.getByTestId("result-in-words")).toHaveTextContent(
+      "The trial needs 394 patients: 197 in each group.",
     );
 
     // Step 1 was called with the form defaults.
@@ -147,6 +150,7 @@ describe("SampleSizePower", () => {
     expect(powerCurve.mock.calls[1][1]).toEqual(powerCurve.mock.calls[0][1]);
     // Points list reports both powers.
     expect(screen.getByTestId("power-points")).toHaveTextContent("pragmatic power");
+    expect(screen.getByTestId("result-in-words")).toHaveTextContent("With the problems you set");
   });
 
   it("shows power-curve 422 errors in the general banner but keeps the formula cards", async () => {

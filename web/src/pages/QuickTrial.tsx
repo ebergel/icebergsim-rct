@@ -244,7 +244,10 @@ export function QuickTrial({ onOpenTrialGoesBadly }: { onOpenTrialGoesBadly: () 
           />
           <SummaryCards result={completed.result} scenario={completed.scenario} />
           <ResultPlots result={completed.result} />
-          <TechnicalDetails result={completed.result} />
+          <TechnicalDetails
+            manifest={completed.result.manifest}
+            warnings={completed.result.warnings}
+          />
           <button
             type="button"
             className="tab"

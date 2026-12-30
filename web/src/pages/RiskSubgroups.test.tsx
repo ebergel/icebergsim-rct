@@ -158,6 +158,10 @@ describe("RiskSubgroups", () => {
       "low_risk: In 22 of the 3,000 simulated trials",
     );
 
+    expect(screen.getByTestId("result-in-words")).toHaveTextContent(
+      "With all the patients together, about 96 of 100 trials like this one",
+    );
+
     // Forest chart mounts.
     expect(screen.getByTestId("forest")).toBeInTheDocument();
 

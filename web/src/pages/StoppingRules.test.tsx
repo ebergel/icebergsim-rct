@@ -86,6 +86,10 @@ describe("StoppingRules", () => {
     expect(plan).toHaveTextContent("final p threshold 0.05");
     expect(plan).toHaveTextContent("25%, 50%, 75%");
 
+    expect(screen.getByTestId("result-in-words")).toHaveTextContent(
+      "About 18 of 100 trials like this one would stop early.",
+    );
+
     // Summary cards show server percentages verbatim.
     const cards = screen.getByTestId("summary-cards");
     expect(cards).toHaveTextContent("18.2%"); // stopped early
@@ -121,6 +125,17 @@ describe("StoppingRules", () => {
       stop_for: "benefit_or_harm",
     });
     expect(stopping.mock.calls[0][1]).toEqual({ includeTypeIError: false });
+  });
+
+  it("keeps describing the run after the form changes", async () => {
+    stopping.mockResolvedValue(RESPONSE);
+    render(<StoppingRules />);
+    await userEvent.click(screen.getByTestId("run-button"));
+    const before = (await screen.findByTestId("result-in-words")).textContent;
+    const risk = screen.getByLabelText("Intervention event risk");
+    await userEvent.clear(risk);
+    await userEvent.type(risk, "0.2");
+    expect(screen.getByTestId("result-in-words").textContent).toBe(before);
   });
 
   it("marks the custom thresholds input on a stopping.interim_p_thresholds 422", async () => {

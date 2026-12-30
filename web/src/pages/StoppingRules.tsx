@@ -9,6 +9,8 @@ import { Advanced } from "../components/Advanced";
 import { CheckboxField, SelectField, TextField } from "../components/Field";
 import { NumberField } from "../components/NumberField";
 import { PlotlyChart } from "../components/PlotlyChart";
+import { ResultInWords } from "../components/ResultInWords";
+import { TechnicalDetails } from "../components/TechnicalDetails";
 import {
   buildStoppingDefinition,
   DEFAULT_FORM,
@@ -23,6 +25,8 @@ import {
 } from "../lib/definition";
 import { fmtPercent } from "../lib/format";
 import { HELP } from "../lib/help";
+import { describeStopping } from "../lib/planSentences";
+import type { Scenario } from "../lib/sentences";
 import type { ApiError, StoppingResponse } from "../types";
 
 const DESIGN_DEFAULTS: QuickTrialForm = { ...DEFAULT_FORM, totalN: 800 };
@@ -31,6 +35,12 @@ interface PageErrors {
   fields: MappedErrors["fields"];
   stopping: MappedStoppingErrors["stopping"];
   general: ApiError[];
+}
+
+// The answer with the inputs that produced it: the form may change afterwards.
+interface CompletedRun {
+  response: StoppingResponse;
+  scenario: Scenario;
 }
 
 const NO_ERRORS: PageErrors = { fields: {}, stopping: {}, general: [] };
@@ -42,7 +52,7 @@ export function StoppingRules() {
   // unparseable/empty) is what goes into the definition.
   const [thresholdsText, setThresholdsText] = useState("");
   const [includeTypeIError, setIncludeTypeIError] = useState(false);
-  const [results, setResults] = useState<StoppingResponse | null>(null);
+  const [results, setResults] = useState<CompletedRun | null>(null);
   const [errors, setErrors] = useState<PageErrors>(NO_ERRORS);
   const [running, setRunning] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -61,7 +71,7 @@ export function StoppingRules() {
       const response = await api.stopping(buildStoppingDefinition(form, stopping), {
         includeTypeIError,
       });
-      setResults(response);
+      setResults({ response, scenario: form });
     } catch (error) {
       setResults(null);
       if (error instanceof ApiValidationError) {
@@ -276,12 +286,12 @@ export function StoppingRules() {
           {failure}
         </p>
       )}
-      {results && <StoppingResults response={results} />}
+      {results && <StoppingResults {...results} />}
     </section>
   );
 }
 
-function StoppingResults({ response }: { response: StoppingResponse }) {
+function StoppingResults({ response, scenario }: CompletedRun) {
   const { plan, summary, look_sample_sizes: lookSizes, manifest } = response;
   const stopByLook = response.plots.stop_by_look;
   const finalSizes =
@@ -292,42 +302,35 @@ function StoppingResults({ response }: { response: StoppingResponse }) {
 
   return (
     <div data-testid="results">
-      {/* Resolved plan as reported by the engine, verbatim. */}
-      <p className="manifest" data-testid="plan">
-        resolved plan: {plan.rule} · interim p thresholds{" "}
-        {plan.interim_p_thresholds.join(", ")} · final p threshold {plan.final_p_threshold}{" "}
-        · information fractions{" "}
-        {plan.information_fractions.map((f) => fmtPercent(f, 0)).join(", ")} · stop for{" "}
-        {plan.stop_for} · minimum total events {plan.minimum_total_events ?? "none"}
-      </p>
+      <ResultInWords words={describeStopping(response, scenario)} />
 
       <div className="cards" data-testid="summary-cards">
         <Card
           title="Stopped early"
           value={fmtPercent(summary.proportion_stopped_any)}
-          detail="any interim look"
+          detail="share of the trials that stopped at one of the looks"
         />
         <Card
           title="Stopped for benefit / harm"
           value={`${fmtPercent(summary.proportion_stopped_benefit)} / ${fmtPercent(summary.proportion_stopped_harm)}`}
-          detail="benefit / harm"
+          detail="stopped because the treatment looked better / looked worse"
         />
         <Card
           title="Mean information fraction at stop"
           value={fmtPercent(summary.mean_fraction_at_stop)}
-          detail="among trials that stopped early"
+          detail="average share of the planned patients that the trials stopped early had used"
         />
         <Card
           title="Power incl. stops"
           value={fmtPercent(summary.final_power_including_stops)}
-          detail="significant at any look or at final analysis"
+          detail="share of the trials with a significant result, at a look or at the end"
           accent
         />
         {summary.type_i_error_including_stops !== null && (
           <Card
             title="Type I incl. stops"
             value={`${fmtPercent(summary.type_i_error_including_stops)} ± ${fmtPercent(summary.type_i_error_mcse, 2)}`}
-            detail="null simulation, ± MCSE"
+            detail="false alarms when the treatment does nothing, ± simulation error (MCSE)"
           />
         )}
       </div>
@@ -370,33 +373,45 @@ function StoppingResults({ response }: { response: StoppingResponse }) {
       </div>
 
       <div className="plots">
-        <PlotlyChart
-          testId="stop-by-look"
-          data={[
-            {
-              type: "bar",
-              x: [...lookLabels, "final"],
-              y: [...stopByLook.proportions, stopByLook.proportion_reaching_final],
-              marker: {
-                // Interim looks in the standard blue; the "reached final" bar muted.
-                color: [...stopByLook.proportions.map(() => "#2563eb"), "#64748b"],
+        <figure>
+          <PlotlyChart
+            testId="stop-by-look"
+            data={[
+              {
+                type: "bar",
+                x: [...lookLabels, "final"],
+                y: [...stopByLook.proportions, stopByLook.proportion_reaching_final],
+                marker: {
+                  // Interim looks in the standard blue; the "reached final" bar muted.
+                  color: [...stopByLook.proportions.map(() => "#2563eb"), "#64748b"],
+                },
               },
-            },
-          ]}
-          layout={{
-            title: { text: "Where simulated trials stop" },
-            xaxis: { title: { text: "analysis look" } },
-            yaxis: { title: { text: "proportion of simulated trials" }, range: [0, 1] },
-            showlegend: false,
-          }}
-        />
+            ]}
+            layout={{
+              title: { text: "Where simulated trials stop" },
+              xaxis: { title: { text: "analysis look" } },
+              yaxis: { title: { text: "proportion of simulated trials" }, range: [0, 1] },
+              showlegend: false,
+            }}
+          />
+          <figcaption>
+            Each blue bar is the share of trials that stopped at that look. The percentage under it says
+            how many of the planned patients had been analyzed. The gray bar counts the trials that went
+            on to the planned end.
+          </figcaption>
+        </figure>
       </div>
 
-      <p className="manifest" data-testid="manifest">
-        {manifest.n_simulations.toLocaleString()} simulations · seed{" "}
-        {manifest.random_seed ?? "none"} · {manifest.rng_algorithm} · spec{" "}
-        {manifest.spec_version} · input {manifest.input_hash.slice(0, 12)}…
-      </p>
+      <TechnicalDetails manifest={manifest}>
+        {/* Resolved plan as reported by the engine, verbatim. */}
+        <p className="manifest" data-testid="plan">
+          resolved plan: {plan.rule} · interim p thresholds{" "}
+          {plan.interim_p_thresholds.join(", ")} · final p threshold {plan.final_p_threshold}{" "}
+          · information fractions{" "}
+          {plan.information_fractions.map((f) => fmtPercent(f, 0)).join(", ")} · stop for{" "}
+          {plan.stop_for} · minimum total events {plan.minimum_total_events ?? "none"}
+        </p>
+      </TechnicalDetails>
     </div>
   );
 }

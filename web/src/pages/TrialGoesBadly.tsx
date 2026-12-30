@@ -452,7 +452,7 @@ function Comparison({
         testId="pragmatic-warnings"
       />
       <MessageList kind="note" messages={pragmatic.notes} testId="pragmatic-notes" />
-      <TechnicalDetails result={pragmatic} />
+      <TechnicalDetails manifest={pragmatic.manifest} warnings={pragmatic.warnings} />
     </div>
   );
 }

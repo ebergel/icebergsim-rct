@@ -10,6 +10,8 @@ import { CheckboxField, SelectField } from "../components/Field";
 import { MessageList } from "../components/MessageList";
 import { NumberField } from "../components/NumberField";
 import { PlotlyChart } from "../components/PlotlyChart";
+import { ResultInWords } from "../components/ResultInWords";
+import { TechnicalDetails } from "../components/TechnicalDetails";
 import {
   buildClusterDefinition,
   buildClusterPrePostDefinition,
@@ -22,6 +24,7 @@ import {
 } from "../lib/definition";
 import { fmt, fmtPercent, withoutReferences } from "../lib/format";
 import { HELP } from "../lib/help";
+import { describeCluster, describePrePost, type ClusterPlanInputs } from "../lib/planSentences";
 import { describeWarning } from "../lib/sentences";
 import type {
   ApiError,
@@ -77,9 +80,9 @@ interface ClusterPlan {
   // Present only when the pre/post design was enabled for the run.
   prePostSize: ClusterPrePostSampleSizeResponse | null;
   prePostSim: ClusterPrePostResponse | null;
-  // Snapshot of the desired power at run time so the heading matches the run, not
-  // whatever the form says afterwards.
-  targetPower: number;
+  // Snapshot of the inputs at run time so the text matches the run, not whatever the form
+  // says afterwards.
+  inputs: ClusterPlanInputs;
 }
 
 export function ClusterTrials() {
@@ -103,7 +106,12 @@ export function ClusterTrials() {
     setRunning(true);
     setErrors(NO_ERRORS);
     setFailure(null);
-    const targetPower = form.desiredPower;
+    const inputs: ClusterPlanInputs = {
+      controlRisk: form.controlRisk,
+      interventionRisk: form.interventionRisk,
+      alpha: form.alpha,
+      targetPower: form.desiredPower,
+    };
     // allSettled so that when BOTH requests fail validation, the errors merge (deduped
     // by code+path) rather than being lost to whichever rejected first (same layering
     // as TrialGoesBadly).
@@ -149,7 +157,7 @@ export function ClusterTrials() {
         prePostSim: (
           prePostSimResult as PromiseFulfilledResult<ClusterPrePostResponse | null>
         ).value,
-        targetPower,
+        inputs,
       });
       setRunning(false);
       return;
@@ -370,16 +378,12 @@ export function ClusterTrials() {
       )}
       {results && (
         <>
-          <ClusterResults
-            size={results.size}
-            sim={results.sim}
-            targetPower={results.targetPower}
-          />
+          <ClusterResults size={results.size} sim={results.sim} inputs={results.inputs} />
           {results.prePostSize && results.prePostSim && (
             <PrePostResults
               size={results.prePostSize}
               sim={results.prePostSim}
-              targetPower={results.targetPower}
+              targetPower={results.inputs.targetPower}
             />
           )}
         </>
@@ -417,12 +421,18 @@ function PrePostResults({
 
   return (
     <div data-testid="pre-post-results">
+      <ResultInWords
+        title="What the measurement before the treatment changes"
+        words={describePrePost(size, sim, targetPower)}
+        testId="pre-post-in-words"
+      />
+
       <h3>Pre/post design — sample size for {fmtPercent(targetPower, 0)} power</h3>
       <div className="cards" data-testid="pre-post-size-cards">
         <Card
           title="Clusters per arm"
           value={String(size.clusters_per_arm)}
-          detail="with baseline observations"
+          detail="clusters that each group needs, with the earlier measurement"
           accent
         />
         <Card
@@ -431,9 +441,6 @@ function PrePostResults({
           detail={`unrounded ${fmt(size.n_per_arm_unrounded, 3)}`}
         />
       </div>
-      <p className="manifest" data-testid="pre-post-formula">
-        formula: {withoutReferences(size.formula)}
-      </p>
 
       <h3>Pre/post simulated design</h3>
       <div className="cards" data-testid="pre-post-sim-cards">
@@ -442,19 +449,19 @@ function PrePostResults({
           value={`${fmtPercent(summary.mean_baseline_cer)} / ${fmtPercent(
             summary.mean_baseline_eer,
           )}`}
-          detail="both arms share the baseline rate"
+          detail="before the treatment: control / treatment"
         />
         <Card
           title="Follow-up CER / EER"
           value={`${fmtPercent(summary.mean_followup_cer)} / ${fmtPercent(
             summary.mean_followup_eer,
           )}`}
-          detail="arm effect applies at follow-up"
+          detail="after the treatment starts: control / treatment"
         />
         <Card
           title="Mean DiD"
           value={fmt(summary.mean_did, 3)}
-          detail="control change − intervention change (positive = benefit)"
+          detail="how much more the event rate fell with the treatment (positive = benefit)"
         />
       </div>
 
@@ -480,22 +487,28 @@ function PrePostResults({
       </div>
 
       <div className="plots">
-        <PlotlyChart
-          testId="pre-post-powers"
-          data={[
-            {
-              type: "bar",
-              x: analyses.map((a) => a.short),
-              y: analyses.map((a) => a.power),
-              marker: { color: analyses.map((a) => a.color) },
-            },
-          ]}
-          layout={{
-            title: { text: "Change score vs follow-up only" },
-            yaxis: { title: { text: "simulated power" }, range: [0, 1] },
-            showlegend: false,
-          }}
-        />
+        <figure>
+          <PlotlyChart
+            testId="pre-post-powers"
+            data={[
+              {
+                type: "bar",
+                x: analyses.map((a) => a.short),
+                y: analyses.map((a) => a.power),
+                marker: { color: analyses.map((a) => a.color) },
+              },
+            ]}
+            layout={{
+              title: { text: "Change score vs follow-up only" },
+              yaxis: { title: { text: "simulated power" }, range: [0, 1] },
+              showlegend: false,
+            }}
+          />
+          <figcaption>
+            Each bar is the share of simulated trials that detected the difference: comparing each cluster
+            with itself, or using only the results after the treatment.
+          </figcaption>
+        </figure>
       </div>
 
       <MessageList
@@ -505,12 +518,12 @@ function PrePostResults({
         )}
         testId="pre-post-warnings"
       />
-      <MessageList kind="note" messages={sim.notes} testId="pre-post-notes" />
-      <p className="manifest">
-        {manifest.n_simulations.toLocaleString()} simulations · seed{" "}
-        {manifest.random_seed ?? "none"} · {manifest.rng_algorithm} · spec{" "}
-        {manifest.spec_version} · input {manifest.input_hash.slice(0, 12)}…
-      </p>
+      <TechnicalDetails manifest={manifest} testId="pre-post-manifest">
+        <p className="manifest" data-testid="pre-post-formula">
+          formula: {withoutReferences(size.formula)}
+        </p>
+        <MessageList kind="note" messages={sim.notes} testId="pre-post-notes" />
+      </TechnicalDetails>
     </div>
   );
 }
@@ -518,8 +531,8 @@ function PrePostResults({
 function ClusterResults({
   size,
   sim,
-  targetPower,
-}: Pick<ClusterPlan, "size" | "sim" | "targetPower">) {
+  inputs,
+}: Pick<ClusterPlan, "size" | "sim" | "inputs">) {
   const { summary, manifest } = sim;
   // Same order as the engine notes: unadjusted (anti-conservative), design-effect
   // adjusted, cluster-level t-test (SPEC §14.4).
@@ -529,7 +542,7 @@ function ClusterResults({
       short: "unadjusted χ²",
       power: summary.power_unadjusted_chi_square,
       color: "#dc2626",
-      flag: "⚠ anti-conservative",
+      flag: "⚠ too many false alarms (anti-conservative)",
     },
     {
       label: "Design-effect adjusted chi-square",
@@ -549,47 +562,44 @@ function ClusterResults({
 
   return (
     <div data-testid="results">
-      <h3>Sample size for {fmtPercent(targetPower, 0)} power</h3>
+      <ResultInWords words={describeCluster(size, sim, inputs)} />
+
+      <h3>Sample size for {fmtPercent(inputs.targetPower, 0)} power</h3>
       <div className="cards" data-testid="size-cards">
         <Card
           title="Design effect"
           value={fmt(size.design_effect, 3)}
-          detail="variance inflation from clustering"
+          detail="patients needed, compared with a trial without clusters (1 = the same)"
         />
         <Card
           title="Cluster-adjusted n per arm"
           value={String(size.n_per_arm_cluster_adjusted)}
-          detail="individuals per arm after adjustment"
+          detail="patients in each group, with the design effect"
         />
         <Card
           title="Clusters per arm"
           value={String(size.clusters_per_arm)}
-          detail="at the assumed mean cluster size"
+          detail="clusters that each group needs, with this many patients in each"
           accent
         />
       </div>
-      <p className="manifest" data-testid="size-formula">
-        formula: {withoutReferences(size.formula)} · individual n per arm (unrounded){" "}
-        {fmt(size.individual_n_per_arm_unrounded, 3)} · cluster-adjusted (unrounded){" "}
-        {fmt(size.cluster_adjusted_n_per_arm_unrounded, 3)}
-      </p>
 
       <h3>Simulated design</h3>
       <div className="cards" data-testid="sim-cards">
         <Card
           title="Mean CER / EER"
           value={`${fmtPercent(summary.mean_cer)} / ${fmtPercent(summary.mean_eer)}`}
-          detail="control / intervention event rates"
+          detail="average share of patients with the event: control / treatment"
         />
         <Card
           title="Mean design effect"
           value={fmt(summary.mean_design_effect, 3)}
-          detail="realized across simulated trials"
+          detail="average over the simulated trials"
         />
         <Card
           title="Mean cluster-level difference"
           value={fmt(summary.mean_cluster_level_difference, 3)}
-          detail="difference in cluster event proportions"
+          detail="control minus treatment, average of the cluster event rates"
         />
       </div>
 
@@ -616,32 +626,39 @@ function ClusterResults({
       </div>
 
       <div className="plots">
-        <PlotlyChart
-          testId="analysis-powers"
-          data={[
-            {
-              type: "bar",
-              x: analyses.map((a) => a.short),
-              y: analyses.map((a) => a.power),
-              marker: { color: analyses.map((a) => a.color) },
-            },
-          ]}
-          layout={{
-            title: { text: "Simulated power by analysis method" },
-            xaxis: { title: { text: "analysis method" } },
-            yaxis: { title: { text: "power at the simulated design" }, range: [0, 1] },
-            showlegend: false,
-          }}
-        />
+        <figure>
+          <PlotlyChart
+            testId="analysis-powers"
+            data={[
+              {
+                type: "bar",
+                x: analyses.map((a) => a.short),
+                y: analyses.map((a) => a.power),
+                marker: { color: analyses.map((a) => a.color) },
+              },
+            ]}
+            layout={{
+              title: { text: "Simulated power by analysis method" },
+              xaxis: { title: { text: "analysis method" } },
+              yaxis: { title: { text: "power at the simulated design" }, range: [0, 1] },
+              showlegend: false,
+            }}
+          />
+          <figcaption>
+            Each bar is the share of simulated trials that one analysis called significant. The red bar
+            ignores the clusters, so part of its height is false alarms.
+          </figcaption>
+        </figure>
       </div>
 
-      <MessageList kind="note" messages={sim.notes} testId="notes" />
-
-      <p className="manifest" data-testid="manifest">
-        {manifest.n_simulations.toLocaleString()} simulations · seed{" "}
-        {manifest.random_seed ?? "none"} · {manifest.rng_algorithm} · spec{" "}
-        {manifest.spec_version} · input {manifest.input_hash.slice(0, 12)}…
-      </p>
+      <TechnicalDetails manifest={manifest}>
+        <p className="manifest" data-testid="size-formula">
+          formula: {withoutReferences(size.formula)} · individual n per arm (unrounded){" "}
+          {fmt(size.individual_n_per_arm_unrounded, 3)} · cluster-adjusted (unrounded){" "}
+          {fmt(size.cluster_adjusted_n_per_arm_unrounded, 3)}
+        </p>
+        <MessageList kind="note" messages={sim.notes} testId="notes" />
+      </TechnicalDetails>
     </div>
   );
 }

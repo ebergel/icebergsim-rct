@@ -9,6 +9,8 @@ import { CheckboxField, SelectField } from "../components/Field";
 import { ImperfectionFieldset } from "../components/ImperfectionFields";
 import { NumberField } from "../components/NumberField";
 import { PlotlyChart } from "../components/PlotlyChart";
+import { ResultInWords } from "../components/ResultInWords";
+import { TechnicalDetails } from "../components/TechnicalDetails";
 import {
   buildDefinition,
   buildPragmaticDefinition,
@@ -23,6 +25,7 @@ import {
 } from "../lib/definition";
 import { fmt, fmtPercent, withoutReferences } from "../lib/format";
 import { HELP } from "../lib/help";
+import { describeSampleSize } from "../lib/planSentences";
 import type { ApiError, PowerCurveResponse, SampleSizeResponse } from "../types";
 
 type Alternative = "two_sided" | "superiority_one_sided" | "noninferiority_one_sided";
@@ -83,11 +86,9 @@ function mapSampleSizeErrors(errors: ApiError[]): PlanErrors {
 
 export function SampleSizePower() {
   const [form, setForm] = useState<PlanForm>(DEFAULT_PLAN);
-  // Snapshot the target power alongside the formula result so the chart's reference line
-  // matches the run, not whatever the form says afterwards.
-  const [plan, setPlan] = useState<{ size: SampleSizeResponse; targetPower: number } | null>(
-    null,
-  );
+  // Snapshot the inputs alongside the formula result so the text and the chart's reference
+  // line match the run, not whatever the form says afterwards.
+  const [plan, setPlan] = useState<{ size: SampleSizeResponse; inputs: PlanForm } | null>(null);
   const [curve, setCurve] = useState<PowerCurveResponse | null>(null);
   // SPEC §17.3: achieved power under ideal AND pragmatic assumptions.
   const [pragmaticEnabled, setPragmaticEnabled] = useState(false);
@@ -122,7 +123,7 @@ export function SampleSizePower() {
         alternative: form.alternative,
         allocation_ratio_intervention_to_control: form.ratio,
       });
-      setPlan({ size, targetPower: form.power });
+      setPlan({ size, inputs: form });
       setCurve(null);
       setPragmaticCurve(null);
       try {
@@ -358,100 +359,112 @@ export function SampleSizePower() {
       )}
       {plan && (
         <div data-testid="results">
+          <ResultInWords
+            words={describeSampleSize(plan.size, plan.inputs, curve, pragmaticCurve)}
+          />
           <div className="cards" data-testid="size-cards">
             <Card
               title="N per arm"
               value={`${plan.size.n_control} / ${plan.size.n_intervention}`}
-              detail="control / intervention"
+              detail="patients in each group: control / treatment"
             />
             <Card
               title="Total N"
               value={String(plan.size.n_total)}
-              detail={`formula size for ${fmtPercent(plan.targetPower, 0)} desired power`}
+              detail={`patients in all, for ${fmtPercent(plan.inputs.power, 0)} power`}
               accent
             />
-            <Card
-              title="Unrounded n (control)"
-              value={fmt(plan.size.unrounded_n_control, 3)}
-              detail="before rounding up"
-            />
           </div>
-          <p className="manifest" data-testid="formula">
-            formula: {withoutReferences(plan.size.formula)} · allocation ratio{" "}
-            {plan.size.allocation_ratio_intervention_to_control}
-          </p>
           {curve && (
             <>
-              <PlotlyChart
-                testId="power-curve"
-                data={[
-                  {
-                    type: "scatter",
-                    mode: "lines+markers",
-                    x: curve.plot.total_n,
-                    y: curve.plot.power,
-                    error_y: { type: "data", array: curve.plot.power_mcse, visible: true },
-                    marker: { size: 7, color: "#2563eb" },
-                    line: { color: "#2563eb" },
-                    name: "ideal",
-                  },
-                  ...(pragmaticCurve
-                    ? [
-                        {
-                          type: "scatter",
-                          mode: "lines+markers",
-                          x: pragmaticCurve.plot.total_n,
-                          y: pragmaticCurve.plot.power,
-                          error_y: {
-                            type: "data",
-                            array: pragmaticCurve.plot.power_mcse,
-                            visible: true,
+              <figure>
+                <PlotlyChart
+                  testId="power-curve"
+                  data={[
+                    {
+                      type: "scatter",
+                      mode: "lines+markers",
+                      x: curve.plot.total_n,
+                      y: curve.plot.power,
+                      error_y: { type: "data", array: curve.plot.power_mcse, visible: true },
+                      marker: { size: 7, color: "#2563eb" },
+                      line: { color: "#2563eb" },
+                      name: "ideal",
+                    },
+                    ...(pragmaticCurve
+                      ? [
+                          {
+                            type: "scatter",
+                            mode: "lines+markers",
+                            x: pragmaticCurve.plot.total_n,
+                            y: pragmaticCurve.plot.power,
+                            error_y: {
+                              type: "data",
+                              array: pragmaticCurve.plot.power_mcse,
+                              visible: true,
+                            },
+                            marker: { size: 7, color: "#dc2626" },
+                            line: { color: "#dc2626", dash: "dot" },
+                            name: "pragmatic",
                           },
-                          marker: { size: 7, color: "#dc2626" },
-                          line: { color: "#dc2626", dash: "dot" },
-                          name: "pragmatic",
+                        ]
+                      : []),
+                  ]}
+                  layout={{
+                    title: { text: "Simulated power vs total sample size" },
+                    xaxis: { title: { text: "total sample size" } },
+                    yaxis: { title: { text: "simulated power" }, range: [0, 1] },
+                    shapes: [
+                      {
+                        type: "line",
+                        xref: "paper",
+                        x0: 0,
+                        x1: 1,
+                        y0: plan.inputs.power,
+                        y1: plan.inputs.power,
+                        line: { color: "#dc2626", dash: "dash", width: 1.5 },
+                        label: {
+                          text: "target",
+                          font: { color: "#dc2626", size: 11 },
+                          textposition: "end",
                         },
-                      ]
-                    : []),
-                ]}
-                layout={{
-                  title: { text: "Simulated power vs total sample size" },
-                  xaxis: { title: { text: "total sample size" } },
-                  yaxis: { title: { text: "simulated power" }, range: [0, 1] },
-                  shapes: [
-                    {
-                      type: "line",
-                      xref: "paper",
-                      x0: 0,
-                      x1: 1,
-                      y0: plan.targetPower,
-                      y1: plan.targetPower,
-                      line: { color: "#dc2626", dash: "dash", width: 1.5 },
-                      label: {
-                        text: "target",
-                        font: { color: "#dc2626", size: 11 },
-                        textposition: "end",
                       },
-                    },
-                    {
-                      type: "line",
-                      yref: "paper",
-                      y0: 0,
-                      y1: 1,
-                      x0: plan.size.n_total,
-                      x1: plan.size.n_total,
-                      line: { color: "#64748b", dash: "dash", width: 1.5 },
-                      label: {
-                        text: "formula N",
-                        font: { color: "#64748b", size: 11 },
-                        textangle: 0,
-                        textposition: "end",
+                      {
+                        type: "line",
+                        yref: "paper",
+                        y0: 0,
+                        y1: 1,
+                        x0: plan.size.n_total,
+                        x1: plan.size.n_total,
+                        line: { color: "#64748b", dash: "dash", width: 1.5 },
+                        label: {
+                          text: "formula N",
+                          font: { color: "#64748b", size: 11 },
+                          textangle: 0,
+                          textposition: "end",
+                        },
                       },
-                    },
-                  ],
-                  showlegend: pragmaticCurve !== null,
-                }}
-              />
+                    ],
+                    showlegend: pragmaticCurve !== null,
+                  }}
+                />
+                <figcaption>
+                  Each point is the share of simulated trials of that size that detected the difference. The
+                  horizontal line is the power you want; the vertical line is the size that the formula gives.
+                  The small bars show the error of the simulation.
+                </figcaption>
+              </figure>
+            </>
+          )}
+          <TechnicalDetails
+            manifest={curve && { ...curve, n_simulations: plan.inputs.nSimulations }}
+          >
+            <p className="manifest" data-testid="formula">
+              formula: {withoutReferences(plan.size.formula)} · allocation ratio{" "}
+              {plan.size.allocation_ratio_intervention_to_control} · control group before rounding up{" "}
+              {fmt(plan.size.unrounded_n_control, 3)}
+            </p>
+            {curve && (
               <ul className="manifest" data-testid="power-points">
                 {curve.points.map((point, index) => (
                   <li key={point.total_n}>
@@ -463,12 +476,8 @@ export function SampleSizePower() {
                   </li>
                 ))}
               </ul>
-              <p className="manifest">
-                seed {curve.random_seed ?? "none"} · {curve.rng_algorithm} · spec{" "}
-                {curve.spec_version} · input {curve.input_hash.slice(0, 12)}…
-              </p>
-            </>
-          )}
+            )}
+          </TechnicalDetails>
         </div>
       )}
     </section>
