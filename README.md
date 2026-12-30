@@ -1,17 +1,22 @@
 # IcebergSim RCT
 
+A real trial is run once, and chance has a say in its result. IcebergSim runs the same trial
+thousands of times, so you can see how often it finds the truth and how often it misses.
+
+<p>
+  <a href="https://rct.icebergsim.com/"><img src="docs/button-run-the-simulator.svg" alt="Run the simulator" height="44"></a>
+  &nbsp;
+  <a href="https://icebergsim.com/"><img src="docs/button-visit-icebergsim.svg" alt="Visit icebergsim.com" height="44"></a>
+</p>
+
+Free and open source. Nothing to install.
+
 Part of the [IcebergSim program](https://icebergsim.com) · program handle: **ISM_RCT_R** · [program map](https://github.com/ebergel/icebergsim)
 Implements the ICEBERGSIM v2 specification ([spec/](spec/), SPEC_VERSION 2.0.0-alpha.1).
 
 A clinical trial simulator for binary-outcome randomized controlled trials, regenerated from the
 Phoenix specification in [spec/](spec/). The specification is the source of truth; this Python
 implementation is a translation verified against [spec/tests.yaml](spec/tests.yaml).
-
-## Run App Instance Online
-
-The full APP is available at this link.
-
-👉 [IcebergSim RCT app]( https://icebergsim-rct-production.up.railway.app  )
 
 ## What it does
 
