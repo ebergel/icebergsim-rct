@@ -1,45 +1,62 @@
 // Per-arm imperfection inputs (SPEC §4.2 parameters), shared by the §17.2 and §17.3 pages.
 
 import type { ImperfectionForm } from "../lib/definition";
+import { HELP } from "../lib/help";
 import { NumberField } from "./NumberField";
 
 interface ImperfectionFieldSpec {
   key: keyof ImperfectionForm;
   label: string;
-  hint?: string;
+  help: string;
   min?: number;
   max?: number;
   step?: number;
 }
 
 export const IMPERFECTION_FIELDS: ImperfectionFieldSpec[] = [
-  { key: "lossProbability", label: "loss probability", min: 0, max: 1, step: 0.01 },
+  {
+    key: "lossProbability",
+    label: "loss probability",
+    help: HELP.loss,
+    min: 0,
+    max: 1,
+    step: 0.01,
+  },
   {
     key: "lostEventRiskRatio",
     label: "lost event risk ratio",
+    help: HELP.lostRiskRatio,
     min: 0,
     step: 0.1,
-    hint: "event risk in lost participants relative to retained",
   },
   {
     key: "noncomplianceProbability",
     label: "noncompliance probability",
+    help: HELP.noncompliance,
     min: 0,
     max: 1,
     step: 0.01,
   },
-  { key: "crossoverProbability", label: "crossover probability", min: 0, max: 1, step: 0.01 },
   {
-    key: "ascertainmentEventProbability",
-    label: "ascertainment sensitivity",
+    key: "crossoverProbability",
+    label: "crossover probability",
+    help: HELP.crossover,
     min: 0,
     max: 1,
     step: 0.01,
-    hint: "probability a true event is detected",
+  },
+  {
+    key: "ascertainmentEventProbability",
+    label: "ascertainment sensitivity",
+    help: HELP.ascertainment,
+    min: 0,
+    max: 1,
+    step: 0.01,
   },
   {
     key: "ascertainmentFalsePositiveProbability",
     label: "false-positive ascertainment probability",
+    help: HELP.falsePositive,
     min: 0,
     max: 1,
     step: 0.01,
@@ -72,7 +89,7 @@ export function ImperfectionFieldset({
           max={field.max}
           step={field.step}
           error={errors[field.key]}
-          hint={field.hint}
+          help={field.help}
         />
       ))}
     </fieldset>

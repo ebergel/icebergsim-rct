@@ -61,14 +61,17 @@ const RESPONSE: SimulationResponse = {
   },
 };
 
+const openTrialGoesBadly = vi.fn();
+
 beforeEach(() => {
+  openTrialGoesBadly.mockReset();
   simulate.mockReset();
 });
 
 describe("QuickTrial", () => {
   it("runs a simulation and renders summary cards, manifest, and plots", async () => {
     simulate.mockResolvedValue(RESPONSE);
-    render(<QuickTrial />);
+    render(<QuickTrial onOpenTrialGoesBadly={openTrialGoesBadly} />);
     await userEvent.click(screen.getByTestId("run-button"));
 
     expect(await screen.findByTestId("results")).toBeInTheDocument();
@@ -84,6 +87,103 @@ describe("QuickTrial", () => {
     expect(sent["n_simulations"]).toBe(5000);
   });
 
+  it("says what the result means, above the cards", async () => {
+    simulate.mockResolvedValue(RESPONSE);
+    render(<QuickTrial onOpenTrialGoesBadly={openTrialGoesBadly} />);
+    await userEvent.click(screen.getByTestId("run-button"));
+
+    const words = await screen.findByTestId("result-in-words");
+    expect(words).toHaveTextContent(
+      "About 81 of 100 trials like this one would detect the difference. " +
+        "About 19 would miss it, although the treatment works.",
+    );
+    const cards = screen.getByTestId("summary-cards");
+    expect(words.compareDocumentPosition(cards)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it("keeps describing the trial that was run while the form is being edited", async () => {
+    simulate.mockResolvedValue(RESPONSE);
+    render(<QuickTrial onOpenTrialGoesBadly={openTrialGoesBadly} />);
+    await userEvent.click(screen.getByTestId("run-button"));
+    await screen.findByTestId("result-in-words");
+
+    const risk = screen.getByLabelText("Intervention event risk");
+    await userEvent.clear(risk);
+    await userEvent.type(risk, "0.2");
+    expect(screen.getByTestId("result-in-words")).toHaveTextContent("from 20% to 10%");
+  });
+
+  it("explains how to read each plot", async () => {
+    simulate.mockResolvedValue(RESPONSE);
+    render(<QuickTrial onOpenTrialGoesBadly={openTrialGoesBadly} />);
+    await userEvent.click(screen.getByTestId("run-button"));
+    await screen.findByTestId("results");
+
+    expect(screen.getByText(/Each dot is a whole simulated trial/)).toHaveTextContent(
+      "The dashed line is alpha (0.05)",
+    );
+    expect(screen.getByText(/Each bar counts/)).toBeInTheDocument();
+  });
+
+  it("folds the technical line away, with the engine's warning codes", async () => {
+    simulate.mockResolvedValue({
+      ...RESPONSE,
+      warnings: ["zero_event_cell_replicates:7"],
+    });
+    render(<QuickTrial onOpenTrialGoesBadly={openTrialGoesBadly} />);
+    await userEvent.click(screen.getByTestId("run-button"));
+    await screen.findByTestId("results");
+
+    const details = screen.getByText("Technical details").closest("details");
+    expect(details).not.toHaveAttribute("open");
+    expect(details).toContainElement(screen.getByTestId("manifest"));
+    expect(details).toHaveTextContent("zero_event_cell_replicates:7");
+    expect(screen.getByText(/In 7 of the 5,000 simulated trials/)).toBeVisible();
+  });
+
+  it("fills the form and runs an example with one click", async () => {
+    simulate.mockResolvedValue(RESPONSE);
+    render(<QuickTrial onOpenTrialGoesBadly={openTrialGoesBadly} />);
+    await userEvent.click(screen.getByRole("button", { name: /too small/ }));
+
+    expect(await screen.findByTestId("results")).toHaveTextContent(
+      /Missing a difference does not prove that there is none/,
+    );
+    expect(screen.getByLabelText("Total sample size")).toHaveValue(100);
+    expect(simulate).toHaveBeenCalledTimes(1);
+    expect(simulate.mock.calls[0][0]).toMatchObject({ allocation: { total_n: 100 } });
+    expect(screen.getByRole("button", { name: /too small/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  it("clears the previous example's lesson once the numbers are changed and run", async () => {
+    simulate.mockResolvedValue(RESPONSE);
+    render(<QuickTrial onOpenTrialGoesBadly={openTrialGoesBadly} />);
+    await userEvent.click(screen.getByRole("button", { name: /too small/ }));
+    await screen.findByTestId("lesson");
+
+    const size = screen.getByLabelText("Total sample size");
+    await userEvent.clear(size);
+    await userEvent.type(size, "250");
+    expect(screen.getByRole("button", { name: /too small/ })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    // Still true of the result on screen, until a new one replaces it.
+    expect(screen.getByTestId("lesson")).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("run-button"));
+    await vi.waitFor(() => expect(screen.queryByTestId("lesson")).not.toBeInTheDocument());
+  });
+
+  it("offers the drop-out example, which lives on the other page", async () => {
+    render(<QuickTrial onOpenTrialGoesBadly={openTrialGoesBadly} />);
+    await userEvent.click(screen.getByRole("button", { name: /drop out/ }));
+    expect(openTrialGoesBadly).toHaveBeenCalledTimes(1);
+    expect(simulate).not.toHaveBeenCalled();
+  });
+
   it("highlights the offending field on a 422 validation error", async () => {
     simulate.mockRejectedValue(
       new ApiValidationError([
@@ -96,7 +196,7 @@ describe("QuickTrial", () => {
         },
       ]),
     );
-    render(<QuickTrial />);
+    render(<QuickTrial onOpenTrialGoesBadly={openTrialGoesBadly} />);
     await userEvent.click(screen.getByTestId("run-button"));
 
     const message = await screen.findByRole("alert");
@@ -120,7 +220,7 @@ describe("QuickTrial", () => {
         },
       ]),
     );
-    render(<QuickTrial />);
+    render(<QuickTrial onOpenTrialGoesBadly={openTrialGoesBadly} />);
     await userEvent.click(screen.getByTestId("run-button"));
 
     const banner = await screen.findByRole("alert");

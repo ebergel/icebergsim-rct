@@ -5,6 +5,9 @@
 
 import { useState } from "react";
 import { api, ApiValidationError } from "../api";
+import { Advanced } from "../components/Advanced";
+import { CheckboxField, SelectField } from "../components/Field";
+import { MessageList } from "../components/MessageList";
 import { NumberField } from "../components/NumberField";
 import { PlotlyChart } from "../components/PlotlyChart";
 import {
@@ -17,7 +20,9 @@ import {
   type MappedClusterErrors,
   type PrePostExtras,
 } from "../lib/definition";
-import { fmt, fmtPercent } from "../lib/format";
+import { fmt, fmtPercent, withoutReferences } from "../lib/format";
+import { HELP } from "../lib/help";
+import { describeWarning } from "../lib/sentences";
 import type {
   ApiError,
   ClusterPrePostResponse,
@@ -185,6 +190,7 @@ export function ClusterTrials() {
           <legend>Cluster design</legend>
           <NumberField
             label="Control clusters"
+            help={HELP.controlClusters}
             value={form.controlClusters}
             onChange={(v) => set("controlClusters")(v ?? 0)}
             min={1}
@@ -193,6 +199,7 @@ export function ClusterTrials() {
           />
           <NumberField
             label="Intervention clusters"
+            help={HELP.interventionClusters}
             value={form.interventionClusters}
             onChange={(v) => set("interventionClusters")(v ?? 0)}
             min={1}
@@ -201,36 +208,30 @@ export function ClusterTrials() {
           />
           <NumberField
             label="Mean cluster size"
+            help={HELP.meanClusterSize}
             value={form.meanClusterSize}
             onChange={(v) => set("meanClusterSize")(v ?? 0)}
             min={1}
             step={1}
             error={errors.fields.meanClusterSize}
           />
-          <label className={`field${errors.fields.sizeType ? " field-error" : ""}`}>
-            <span className="field-label">Cluster size distribution</span>
-            <select
-              value={form.sizeType}
-              onChange={(event) =>
-                set("sizeType")(event.target.value as ClusterForm["sizeType"])
-              }
-              aria-label="Cluster size distribution"
-              aria-invalid={errors.fields.sizeType ? true : undefined}
-            >
-              <option value="fixed">fixed</option>
-              <option value="poisson">Poisson</option>
-              <option value="negative_binomial">negative binomial</option>
-              <option value="lognormal">log-normal</option>
-            </select>
-            {errors.fields.sizeType && (
-              <span className="field-message" role="alert">
-                {errors.fields.sizeType}
-              </span>
-            )}
-          </label>
+          <SelectField
+            label="Cluster size distribution"
+            help={HELP.clusterSizeDistribution}
+            value={form.sizeType}
+            options={[
+              ["fixed", "fixed"],
+              ["poisson", "Poisson"],
+              ["negative_binomial", "negative binomial"],
+              ["lognormal", "log-normal"],
+            ]}
+            onChange={set("sizeType")}
+            error={errors.fields.sizeType}
+          />
           {needsSd && (
             <NumberField
               label="Cluster size SD"
+              help={HELP.clusterSizeSd}
               value={form.sizeSd}
               onChange={set("sizeSd")}
               min={0}
@@ -242,19 +243,20 @@ export function ClusterTrials() {
           )}
           <NumberField
             label="ICC"
+            help={HELP.icc}
             value={form.icc}
             onChange={(v) => set("icc")(v ?? 0)}
             min={0}
             max={1}
             step={0.005}
             error={errors.fields.icc}
-            hint="intra-cluster correlation"
           />
         </fieldset>
         <fieldset>
           <legend>Event risks</legend>
           <NumberField
             label="Control event risk"
+            help={HELP.controlRisk}
             value={form.controlRisk}
             onChange={(v) => set("controlRisk")(v ?? 0)}
             min={0}
@@ -264,6 +266,7 @@ export function ClusterTrials() {
           />
           <NumberField
             label="Intervention event risk"
+            help={HELP.interventionRisk}
             value={form.interventionRisk}
             onChange={(v) => set("interventionRisk")(v ?? 0)}
             min={0}
@@ -276,6 +279,7 @@ export function ClusterTrials() {
           <legend>Analysis &amp; simulation</legend>
           <NumberField
             label="Alpha"
+            help={HELP.alpha}
             value={form.alpha}
             onChange={(v) => set("alpha")(v ?? 0)}
             min={0}
@@ -285,63 +289,63 @@ export function ClusterTrials() {
           />
           <NumberField
             label="Desired power"
+            help={HELP.desiredPower}
             value={form.desiredPower}
             onChange={(v) => set("desiredPower")(v ?? 0)}
             min={0}
             max={1}
             step={0.05}
             error={errors.fields.desiredPower}
-            hint="for the sample-size step"
           />
           <NumberField
             label="Simulations"
+            help={HELP.nSimulations}
             value={form.nSimulations}
             onChange={(v) => set("nSimulations")(v ?? 0)}
             min={100}
             step={100}
             error={errors.fields.nSimulations}
-            hint="≥ 3000 recommended for reported output"
           />
-          <NumberField
-            label="Random seed"
-            value={form.randomSeed}
-            onChange={set("randomSeed")}
-            allowEmpty
-            error={errors.fields.randomSeed}
-            hint="empty = non-reproducible"
-          />
-          <label className="checkbox">
-            <input
-              type="checkbox"
-              checked={prePostEnabled}
-              onChange={(event) => setPrePostEnabled(event.target.checked)}
-              data-testid="pre-post-toggle"
+          <Advanced hasError={Boolean(errors.fields.randomSeed)}>
+            <NumberField
+              label="Random seed"
+              help={HELP.randomSeed}
+              value={form.randomSeed}
+              onChange={set("randomSeed")}
+              allowEmpty
+              error={errors.fields.randomSeed}
             />
-            <span>Pre/post design: add baseline observations (SPEC §15)</span>
-          </label>
+          </Advanced>
+          <CheckboxField
+            label="Pre/post design: add baseline observations"
+            help={HELP.prePost}
+            checked={prePostEnabled}
+            onChange={setPrePostEnabled}
+            testId="pre-post-toggle"
+          />
         </fieldset>
         {prePostEnabled && (
           <fieldset>
             <legend>Pre/post design</legend>
             <NumberField
               label="Baseline event risk"
+              help={HELP.baselineRisk}
               value={prePost.baselineRisk}
               onChange={(v) => setExtra("baselineRisk")(v ?? 0)}
               min={0}
               max={1}
               step={0.01}
               error={errors.prePost.baselineRisk}
-              hint="shared by both arms (randomized at baseline)"
             />
             <NumberField
               label="Pre/post correlation"
+              help={HELP.prePostCorrelation}
               value={prePost.prePostCorrelation}
               onChange={(v) => setExtra("prePostCorrelation")(v ?? 0)}
               min={0}
               max={1}
               step={0.05}
               error={errors.prePost.prePostCorrelation}
-              hint="correlation of a cluster's baseline and follow-up rates"
             />
           </fieldset>
         )}
@@ -400,7 +404,7 @@ function PrePostResults({
       short: "change score",
       power: summary.power_change_score,
       color: "#2563eb",
-      flag: "primary (matches the §15.1 formula)",
+      flag: "primary analysis",
     },
     {
       label: "Follow-up only, cluster-level t",
@@ -428,7 +432,7 @@ function PrePostResults({
         />
       </div>
       <p className="manifest" data-testid="pre-post-formula">
-        formula: {size.formula}
+        formula: {withoutReferences(size.formula)}
       </p>
 
       <h3>Pre/post simulated design</h3>
@@ -454,24 +458,26 @@ function PrePostResults({
         />
       </div>
 
-      <table data-testid="pre-post-analysis-table">
-        <thead>
-          <tr>
-            <th scope="col">Analysis</th>
-            <th scope="col">Simulated power</th>
-            <th scope="col">Note</th>
-          </tr>
-        </thead>
-        <tbody>
-          {analyses.map((analysis) => (
-            <tr key={analysis.label}>
-              <th scope="row">{analysis.label}</th>
-              <td>{fmtPercent(analysis.power)}</td>
-              <td>{analysis.flag}</td>
+      <div className="table-wrap">
+        <table data-testid="pre-post-analysis-table">
+          <thead>
+            <tr>
+              <th scope="col">Analysis</th>
+              <th scope="col">Simulated power</th>
+              <th scope="col">Note</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {analyses.map((analysis) => (
+              <tr key={analysis.label}>
+                <th scope="row">{analysis.label}</th>
+                <td>{fmtPercent(analysis.power)}</td>
+                <td>{analysis.flag}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
 
       <div className="plots">
         <PlotlyChart
@@ -485,27 +491,21 @@ function PrePostResults({
             },
           ]}
           layout={{
-            title: { text: "Pre/post design: change score vs follow-up only" },
+            title: { text: "Change score vs follow-up only" },
             yaxis: { title: { text: "simulated power" }, range: [0, 1] },
             showlegend: false,
           }}
         />
       </div>
 
-      {sim.warnings.length > 0 && (
-        <ul className="banner banner-warning" data-testid="pre-post-warnings">
-          {sim.warnings.map((warning) => (
-            <li key={warning}>{warning}</li>
-          ))}
-        </ul>
-      )}
-      {sim.notes.length > 0 && (
-        <ul className="banner banner-note" data-testid="pre-post-notes">
-          {sim.notes.map((note) => (
-            <li key={note}>{note}</li>
-          ))}
-        </ul>
-      )}
+      <MessageList
+        kind="warning"
+        messages={sim.warnings.map((warning) =>
+          describeWarning(warning, sim.manifest.n_simulations),
+        )}
+        testId="pre-post-warnings"
+      />
+      <MessageList kind="note" messages={sim.notes} testId="pre-post-notes" />
       <p className="manifest">
         {manifest.n_simulations.toLocaleString()} simulations · seed{" "}
         {manifest.random_seed ?? "none"} · {manifest.rng_algorithm} · spec{" "}
@@ -569,7 +569,7 @@ function ClusterResults({
         />
       </div>
       <p className="manifest" data-testid="size-formula">
-        formula: {size.formula} · individual n per arm (unrounded){" "}
+        formula: {withoutReferences(size.formula)} · individual n per arm (unrounded){" "}
         {fmt(size.individual_n_per_arm_unrounded, 3)} · cluster-adjusted (unrounded){" "}
         {fmt(size.cluster_adjusted_n_per_arm_unrounded, 3)}
       </p>
@@ -594,24 +594,26 @@ function ClusterResults({
       </div>
 
       <h3>Power by analysis method</h3>
-      <table data-testid="analysis-table">
-        <thead>
-          <tr>
-            <th scope="col">Analysis</th>
-            <th scope="col">Simulated power</th>
-            <th scope="col">Note</th>
-          </tr>
-        </thead>
-        <tbody>
-          {analyses.map((analysis) => (
-            <tr key={analysis.label}>
-              <th scope="row">{analysis.label}</th>
-              <td>{fmtPercent(analysis.power)}</td>
-              <td>{analysis.flag ?? "—"}</td>
+      <div className="table-wrap">
+        <table data-testid="analysis-table">
+          <thead>
+            <tr>
+              <th scope="col">Analysis</th>
+              <th scope="col">Simulated power</th>
+              <th scope="col">Note</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {analyses.map((analysis) => (
+              <tr key={analysis.label}>
+                <th scope="row">{analysis.label}</th>
+                <td>{fmtPercent(analysis.power)}</td>
+                <td>{analysis.flag ?? "—"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
 
       <div className="plots">
         <PlotlyChart
@@ -633,13 +635,7 @@ function ClusterResults({
         />
       </div>
 
-      {sim.notes.length > 0 && (
-        <ul className="banner banner-note" data-testid="notes">
-          {sim.notes.map((note) => (
-            <li key={note}>{note}</li>
-          ))}
-        </ul>
-      )}
+      <MessageList kind="note" messages={sim.notes} testId="notes" />
 
       <p className="manifest" data-testid="manifest">
         {manifest.n_simulations.toLocaleString()} simulations · seed{" "}

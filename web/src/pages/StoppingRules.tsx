@@ -5,6 +5,8 @@
 
 import { useState } from "react";
 import { api, ApiValidationError } from "../api";
+import { Advanced } from "../components/Advanced";
+import { CheckboxField, SelectField, TextField } from "../components/Field";
 import { NumberField } from "../components/NumberField";
 import { PlotlyChart } from "../components/PlotlyChart";
 import {
@@ -20,6 +22,7 @@ import {
   type StoppingForm,
 } from "../lib/definition";
 import { fmtPercent } from "../lib/format";
+import { HELP } from "../lib/help";
 import type { ApiError, StoppingResponse } from "../types";
 
 const DESIGN_DEFAULTS: QuickTrialForm = { ...DEFAULT_FORM, totalN: 800 };
@@ -92,6 +95,7 @@ export function StoppingRules() {
           <legend>Design</legend>
           <NumberField
             label="Total sample size"
+            help={HELP.totalN}
             value={form.totalN}
             onChange={(v) => set("totalN")(v ?? 0)}
             min={2}
@@ -100,6 +104,7 @@ export function StoppingRules() {
           />
           <NumberField
             label="Intervention fraction"
+            help={HELP.interventionFraction}
             value={form.interventionFraction}
             onChange={(v) => set("interventionFraction")(v ?? 0)}
             min={0}
@@ -109,6 +114,7 @@ export function StoppingRules() {
           />
           <NumberField
             label="Control event risk"
+            help={HELP.controlRisk}
             value={form.controlRisk}
             onChange={(v) => set("controlRisk")(v ?? 0)}
             min={0}
@@ -118,6 +124,7 @@ export function StoppingRules() {
           />
           <NumberField
             label="Intervention event risk"
+            help={HELP.interventionRisk}
             value={form.interventionRisk}
             onChange={(v) => set("interventionRisk")(v ?? 0)}
             min={0}
@@ -125,71 +132,67 @@ export function StoppingRules() {
             step={0.01}
             error={errors.fields.interventionRisk}
           />
-          <NumberField
-            label="Untreated event risk"
-            value={form.untreatedRisk}
-            onChange={(v) => set("untreatedRisk")(v ?? 0)}
-            min={0}
-            max={1}
-            step={0.01}
-            error={errors.fields.untreatedRisk}
-            hint="used only when noncompliance is modeled"
-          />
         </fieldset>
         <fieldset>
           <legend>Analysis &amp; simulation</legend>
           <NumberField
-            label="Alpha"
-            value={form.alpha}
-            onChange={(v) => set("alpha")(v ?? 0)}
-            min={0}
-            max={1}
-            step={0.01}
-            error={errors.fields.alpha}
-          />
-          <NumberField
             label="Simulations"
+            help={HELP.nSimulations}
             value={form.nSimulations}
             onChange={(v) => set("nSimulations")(v ?? 0)}
             min={100}
             step={100}
             error={errors.fields.nSimulations}
-            hint="≥ 3000 recommended for reported output"
           />
-          <NumberField
-            label="Random seed"
-            value={form.randomSeed}
-            onChange={set("randomSeed")}
-            allowEmpty
-            error={errors.fields.randomSeed}
-            hint="empty = non-reproducible"
-          />
+          <Advanced hasError={Boolean(errors.fields.alpha ?? errors.fields.randomSeed ?? errors.fields.untreatedRisk)}>
+            <NumberField
+              label="Alpha"
+              help={HELP.alphaUnused}
+              value={form.alpha}
+              onChange={(v) => set("alpha")(v ?? 0)}
+              min={0}
+              max={1}
+              step={0.01}
+              error={errors.fields.alpha}
+            />
+            <NumberField
+              label="Random seed"
+              help={HELP.randomSeed}
+              value={form.randomSeed}
+              onChange={set("randomSeed")}
+              allowEmpty
+              error={errors.fields.randomSeed}
+            />
+            <NumberField
+              label="Untreated event risk"
+              help={HELP.untreatedRiskUnused}
+              value={form.untreatedRisk}
+              onChange={(v) => set("untreatedRisk")(v ?? 0)}
+              min={0}
+              max={1}
+              step={0.01}
+              error={errors.fields.untreatedRisk}
+            />
+          </Advanced>
         </fieldset>
         <fieldset>
           <legend>Stopping plan</legend>
-          <label className={`field${errors.stopping.rule ? " field-error" : ""}`}>
-            <span className="field-label">Stopping rule</span>
-            <select
-              value={stopping.rule}
-              onChange={(event) =>
-                setStop("rule")(event.target.value as StoppingForm["rule"])
-              }
-              aria-label="Stopping rule"
-              aria-invalid={errors.stopping.rule ? true : undefined}
-            >
-              <option value="peto">Peto (interims p&lt;0.001)</option>
-              <option value="pocock">Pocock</option>
-              <option value="obrien_fleming">O'Brien-Fleming</option>
-              <option value="custom">Custom thresholds</option>
-            </select>
-            {errors.stopping.rule && (
-              <span className="field-message" role="alert">
-                {errors.stopping.rule}
-              </span>
-            )}
-          </label>
+          <SelectField
+            label="Stopping rule"
+            help={HELP.stoppingRule}
+            value={stopping.rule}
+            options={[
+              ["peto", "Peto (interims p<0.001)"],
+              ["pocock", "Pocock"],
+              ["obrien_fleming", "O'Brien-Fleming"],
+              ["custom", "Custom thresholds"],
+            ]}
+            onChange={setStop("rule")}
+            error={errors.stopping.rule}
+          />
           <NumberField
             label="Number of interim looks"
+            help={HELP.nInterims}
             value={stopping.nInterims}
             onChange={(v) => setStop("nInterims")(v ?? 0)}
             min={1}
@@ -197,64 +200,45 @@ export function StoppingRules() {
             step={1}
             error={errors.stopping.nInterims}
           />
-          <label className={`field${errors.stopping.stopFor ? " field-error" : ""}`}>
-            <span className="field-label">Stop for</span>
-            <select
-              value={stopping.stopFor}
-              onChange={(event) =>
-                setStop("stopFor")(event.target.value as StoppingForm["stopFor"])
-              }
-              aria-label="Stop for"
-              aria-invalid={errors.stopping.stopFor ? true : undefined}
-            >
-              <option value="benefit">benefit</option>
-              <option value="harm">harm</option>
-              <option value="benefit_or_harm">benefit or harm</option>
-            </select>
-            {errors.stopping.stopFor && (
-              <span className="field-message" role="alert">
-                {errors.stopping.stopFor}
-              </span>
-            )}
-          </label>
+          <SelectField
+            label="Stop for"
+            help={HELP.stopFor}
+            value={stopping.stopFor}
+            options={[
+              ["benefit", "benefit"],
+              ["harm", "harm"],
+              ["benefit_or_harm", "benefit or harm"],
+            ]}
+            onChange={setStop("stopFor")}
+            error={errors.stopping.stopFor}
+          />
           <NumberField
             label="Minimum total events"
+            help={HELP.minimumTotalEvents}
             value={stopping.minimumTotalEvents}
             onChange={setStop("minimumTotalEvents")}
             min={0}
             step={1}
             allowEmpty
             error={errors.stopping.minimumTotalEvents}
-            hint="empty = no event-count condition"
           />
           {stopping.rule === "custom" && (
             <>
-              <label
-                className={`field${errors.stopping.interimPThresholds ? " field-error" : ""}`}
-              >
-                <span className="field-label">Interim p thresholds</span>
-                <input
-                  type="text"
-                  value={thresholdsText}
-                  onChange={(event) => {
-                    const text = event.target.value;
-                    setThresholdsText(text);
-                    setStop("interimPThresholds")(parseNumberList(text));
-                  }}
-                  aria-label="Interim p thresholds"
-                  aria-invalid={errors.stopping.interimPThresholds ? true : undefined}
-                  placeholder="e.g. 0.0001, 0.004, 0.019"
-                />
-                {errors.stopping.interimPThresholds ? (
-                  <span className="field-message" role="alert">
-                    {errors.stopping.interimPThresholds}
-                  </span>
-                ) : (
-                  <span className="field-hint">comma-separated, one per interim look</span>
-                )}
-              </label>
+              <TextField
+                label="Interim p thresholds"
+                help={HELP.interimThresholds}
+                value={thresholdsText}
+                onChange={(text) => {
+                  setThresholdsText(text);
+                  setStop("interimPThresholds")(parseNumberList(text));
+                }}
+                placeholder="e.g. 0.0001, 0.004, 0.019"
+                error={errors.stopping.interimPThresholds}
+                hint="separated by commas, one per interim look"
+              />
               <NumberField
                 label="Final p threshold"
+                help={HELP.finalThreshold}
                 value={stopping.finalPThreshold}
                 onChange={setStop("finalPThreshold")}
                 min={0}
@@ -265,15 +249,13 @@ export function StoppingRules() {
               />
             </>
           )}
-          <label className="checkbox">
-            <input
-              type="checkbox"
-              checked={includeTypeIError}
-              onChange={(event) => setIncludeTypeIError(event.target.checked)}
-              data-testid="type-i-toggle"
-            />
-            <span>Also estimate Type I error including stops (null simulation)</span>
-          </label>
+          <CheckboxField
+            label="Also estimate Type I error including stops (null simulation)"
+            help={HELP.typeIErrorStopping}
+            checked={includeTypeIError}
+            onChange={setIncludeTypeIError}
+            testId="type-i-toggle"
+          />
         </fieldset>
         <button type="submit" disabled={running} data-testid="run-button">
           {running ? "Simulating…" : "Run stopping simulation"}
@@ -350,40 +332,42 @@ function StoppingResults({ response }: { response: StoppingResponse }) {
         )}
       </div>
 
-      <table data-testid="look-table">
-        <thead>
-          <tr>
-            <th scope="col">Look</th>
-            <th scope="col">Information fraction</th>
-            <th scope="col">Cumulative n (control)</th>
-            <th scope="col">Cumulative n (intervention)</th>
-            <th scope="col">p threshold</th>
-            <th scope="col">Proportion of trials</th>
-          </tr>
-        </thead>
-        <tbody>
-          {plan.interim_p_thresholds.map((threshold, i) => (
-            <tr key={`look-${i + 1}`}>
-              <th scope="row">look {i + 1}</th>
-              <td>{fmtPercent(plan.information_fractions[i], 0)}</td>
-              <td>{lookSizes[i]?.[0] ?? "—"}</td>
-              <td>{lookSizes[i]?.[1] ?? "—"}</td>
-              <td>{threshold}</td>
-              <td>{fmtPercent(summary.proportion_stopped_by_look[i])} stopped here</td>
+      <div className="table-wrap">
+        <table data-testid="look-table">
+          <thead>
+            <tr>
+              <th scope="col">Look</th>
+              <th scope="col">Information fraction</th>
+              <th scope="col">Cumulative n (control)</th>
+              <th scope="col">Cumulative n (intervention)</th>
+              <th scope="col">p threshold</th>
+              <th scope="col">Proportion of trials</th>
             </tr>
-          ))}
-          <tr key="final">
-            <th scope="row">final</th>
-            <td>100%</td>
-            <td>{finalSizes?.[0] ?? "—"}</td>
-            <td>{finalSizes?.[1] ?? "—"}</td>
-            <td>{plan.final_p_threshold}</td>
-            <td>
-              {fmtPercent(stopByLook.proportion_reaching_final)} reached final analysis
-            </td>
-          </tr>
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {plan.interim_p_thresholds.map((threshold, i) => (
+              <tr key={`look-${i + 1}`}>
+                <th scope="row">look {i + 1}</th>
+                <td>{fmtPercent(plan.information_fractions[i], 0)}</td>
+                <td>{lookSizes[i]?.[0] ?? "—"}</td>
+                <td>{lookSizes[i]?.[1] ?? "—"}</td>
+                <td>{threshold}</td>
+                <td>{fmtPercent(summary.proportion_stopped_by_look[i])} stopped here</td>
+              </tr>
+            ))}
+            <tr key="final">
+              <th scope="row">final</th>
+              <td>100%</td>
+              <td>{finalSizes?.[0] ?? "—"}</td>
+              <td>{finalSizes?.[1] ?? "—"}</td>
+              <td>{plan.final_p_threshold}</td>
+              <td>
+                {fmtPercent(stopByLook.proportion_reaching_final)} reached final analysis
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
 
       <div className="plots">
         <PlotlyChart

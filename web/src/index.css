@@ -16,6 +16,12 @@
   box-sizing: border-box;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
 body {
   margin: 0;
   background: var(--bg);
@@ -33,6 +39,20 @@ header h1 {
   letter-spacing: 0.02em;
 }
 
+.home-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.home-link:hover,
+.home-link:focus-visible {
+  text-decoration: underline;
+}
+
+footer a {
+  color: var(--accent);
+}
+
 .tagline {
   margin: 0.25rem 0 1rem;
   color: var(--muted);
@@ -43,7 +63,7 @@ header h1 {
   font-weight: 400;
 }
 
-nav {
+header nav {
   display: flex;
   gap: 0.4rem;
   flex-wrap: wrap;
@@ -80,6 +100,8 @@ nav {
 }
 
 fieldset {
+  align-items: start;
+  min-width: 0;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--surface);
@@ -102,9 +124,82 @@ legend {
   gap: 0.25rem;
 }
 
+.field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
 .field-label {
   font-size: 0.82rem;
   color: var(--muted);
+}
+
+/* The circle is small; the clickable area around it is 28px, comfortable for a finger. */
+.help-button {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  margin: -4px;
+  padding: 0;
+  border: none;
+  background: radial-gradient(circle, var(--note-bg) 9px, transparent 9.5px);
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.help-button[aria-expanded="true"] {
+  background: radial-gradient(circle, var(--accent) 9px, transparent 9.5px);
+  color: white;
+}
+
+.field-help {
+  background: var(--note-bg);
+  color: #0c4a6e;
+  border-radius: 6px;
+  padding: 0.45rem 0.6rem;
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.field-help[hidden] {
+  display: none;
+}
+
+.checkbox-field,
+.advanced {
+  grid-column: 1 / -1;
+}
+
+.checkbox-field .field-head {
+  justify-content: flex-start;
+}
+
+.checkbox-field .field-help {
+  display: block;
+  margin-top: 0.4rem;
+}
+
+.checkbox-field .field-help[hidden] {
+  display: none;
+}
+
+.advanced summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+  color: var(--muted);
+  padding: 0.25rem 0;
+}
+
+.advanced-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.7rem 1rem;
+  margin-top: 0.5rem;
 }
 
 .field input,
@@ -157,6 +252,30 @@ button[type="submit"] {
 button[type="submit"]:disabled {
   opacity: 0.6;
   cursor: wait;
+}
+
+button.secondary {
+  align-self: end;
+  justify-self: start;
+  background: var(--surface);
+  color: var(--accent);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.45rem 1rem;
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+button.secondary:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.fieldset-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 0.85rem;
 }
 
 .cards {
@@ -226,6 +345,158 @@ button[type="submit"]:disabled {
   font-family: ui-monospace, monospace;
 }
 
+.examples {
+  margin-bottom: 1.25rem;
+}
+
+.examples h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.examples p {
+  margin: 0.2rem 0 0.7rem;
+  font-size: 0.85rem;
+}
+
+.example-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 0.7rem;
+}
+
+.example {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.7rem 0.9rem;
+  cursor: pointer;
+}
+
+.example:hover,
+.example[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+
+.example[aria-pressed="true"] {
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.example:disabled {
+  cursor: wait;
+}
+
+.example-title {
+  font-weight: 600;
+  font-size: 0.92rem;
+}
+
+.example-description {
+  font-size: 0.82rem;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.lesson {
+  border-left: 3px solid var(--accent);
+  padding-left: 0.8rem;
+}
+
+.words {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 1rem 1.25rem;
+  margin-top: 1.25rem;
+  line-height: 1.5;
+}
+
+.words h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.words p {
+  margin: 0.6rem 0 0;
+  max-width: 46rem;
+}
+
+.words-headline {
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.cards-explained {
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+}
+
+.cards-explained .card-title {
+  text-transform: none;
+  letter-spacing: normal;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.cards-explained .card-detail {
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+.table-wrap {
+  overflow-x: auto;
+  margin: 1rem 0 0.5rem;
+}
+
+table {
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+th,
+td {
+  text-align: left;
+  padding: 0.35rem 1.1rem 0.35rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.technical {
+  margin: 1rem 0;
+  font-size: 0.9rem;
+}
+
+.technical summary {
+  cursor: pointer;
+  padding: 0.35rem 0;
+}
+
+.technical .manifest {
+  overflow-wrap: anywhere;
+}
+
+figure {
+  margin: 0;
+  min-width: 0;
+}
+
+figure h3 {
+  margin: 0.5rem 0;
+  font-size: 0.95rem;
+}
+
+figcaption {
+  margin-top: 0.5rem;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
 .plots {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -240,6 +511,101 @@ button[type="submit"]:disabled {
   min-height: 360px;
 }
 
+.help-page {
+  line-height: 1.55;
+}
+
+.help-page h2 {
+  margin: 0;
+  font-size: 1.3rem;
+}
+
+.help-page h3 {
+  margin: 2rem 0 0.5rem;
+  font-size: 1.1rem;
+}
+
+.help-page section > p {
+  margin: 0 0 0.7rem;
+  max-width: 46rem;
+}
+
+.help-contents ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 1.2rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9rem;
+}
+
+.help-contents a {
+  display: inline-block;
+  padding: 0.2rem 0;
+  color: var(--accent);
+}
+
+.help-page dl,
+.help-page dd {
+  margin: 0;
+}
+
+.help-page dt {
+  font-weight: 600;
+}
+
+.guides {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 1rem;
+}
+
+.guide {
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 1rem 1.1rem;
+  font-size: 0.9rem;
+}
+
+.guide h4,
+.guide-question {
+  margin: 0;
+}
+
+.guide h4 {
+  font-size: 1rem;
+}
+
+.guide dl {
+  margin-bottom: 1rem;
+}
+
+.guide dt {
+  margin-top: 0.7rem;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.guide button.secondary {
+  align-self: flex-start;
+  margin-top: auto;
+}
+
+.glossary {
+  columns: 2;
+  column-gap: 2.5rem;
+  font-size: 0.9rem;
+}
+
+.glossary > div {
+  break-inside: avoid;
+  padding-bottom: 0.8rem;
+}
+
 footer {
   margin-top: 2.5rem;
   border-top: 1px solid var(--border);
@@ -251,5 +617,9 @@ footer {
   .controls,
   .plots {
     grid-template-columns: 1fr;
+  }
+
+  .glossary {
+    columns: 1;
   }
 }

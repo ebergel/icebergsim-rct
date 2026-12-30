@@ -76,8 +76,8 @@ const PRAGMATIC_RESPONSE: SimulationResponse = {
     power: 0.34,
     mean_nnt: 33.3,
   },
-  warnings: ["Attrition exceeds 20% in the control arm."],
-  notes: ["Analysis population: intention-to-treat."],
+  warnings: ["zero_event_cell_replicates:7"],
+  notes: ["crossover takes precedence over noncompliance when both occur (AXIOMS §9)"],
   plots: {
     ...IDEAL_RESPONSE.plots,
     arr_histogram: {
@@ -119,8 +119,9 @@ describe("TrialGoesBadly", () => {
       .map(([definition]) => definition as Record<string, unknown>)
       .find((d) => d["id"] === "pragmatic_trial");
     expect(pragmaticSent?.["imperfections"]).toMatchObject({
-      control: { loss_probability: 0, lost_event_risk_ratio: 1 },
-      intervention: { ascertainment_event_probability: 1 },
+      // The page starts with a meaningful example, not with every problem at zero.
+      control: { loss_probability: 0.2, lost_event_risk_ratio: 1 },
+      intervention: { loss_probability: 0.2, noncompliance_probability: 0.3 },
     });
 
     // Comparison table: both powers and a signed negative delta (display-only).
@@ -129,7 +130,7 @@ describe("TrialGoesBadly", () => {
     expect(powerRow).toHaveTextContent("81.0%");
     expect(powerRow).toHaveTextContent("34.0%");
     expect(powerRow).toHaveTextContent(`${MINUS}47.0 pts`);
-    const nntRow = table.getByRole("row", { name: /^NNT/ });
+    const nntRow = table.getByRole("row", { name: /NNT/ });
     expect(nntRow).toHaveTextContent("10.0");
     expect(nntRow).toHaveTextContent("33.3");
     expect(nntRow).toHaveTextContent("+23.3");
@@ -144,12 +145,57 @@ describe("TrialGoesBadly", () => {
 
     // Pragmatic warnings, notes, and manifest render.
     expect(screen.getByTestId("pragmatic-warnings")).toHaveTextContent(
-      "Attrition exceeds 20% in the control arm.",
+      "In 7 of the 5,000 simulated trials, at least one group had no events",
     );
     expect(screen.getByTestId("pragmatic-notes")).toHaveTextContent(
-      "Analysis population: intention-to-treat.",
+      "crossover takes precedence over noncompliance when both occur",
     );
+    expect(screen.getByTestId("results")).not.toHaveTextContent(/SPEC|AXIOMS|§/);
+
+    // The table spells out its abbreviations, and the chart says how to read it.
+    for (const name of [/Absolute risk reduction \(ARR\)/, /Number needed to treat \(NNT\)/]) {
+      expect(table.getByRole("row", { name })).toBeInTheDocument();
+    }
+    expect(screen.getByText(/Blue shows the trials as planned/)).toBeInTheDocument();
     expect(screen.getByTestId("manifest")).toHaveTextContent("bbbbbbbbbbbb");
+  });
+
+  it("says what the comparison means, above the numbers", async () => {
+    simulate.mockImplementation(respondById);
+    render(<TrialGoesBadly />);
+    await userEvent.click(screen.getByTestId("run-button"));
+
+    const words = await screen.findByTestId("result-in-words");
+    expect(words).toHaveTextContent(
+      "As planned, about 81 of 100 trials like this one would detect the difference. " +
+        "With these problems, about 34 of 100 would.",
+    );
+    expect(words.compareDocumentPosition(screen.getByTestId("power-callout"))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  });
+
+  it("fills both arms and runs an example with one click", async () => {
+    simulate.mockImplementation(respondById);
+    render(<TrialGoesBadly />);
+    await userEvent.click(screen.getByRole("button", { name: /do not take the treatment/ }));
+
+    expect(await screen.findByTestId("lesson")).toHaveTextContent(/intention to treat/);
+    expect(screen.getByLabelText("Intervention noncompliance probability")).toHaveValue(0.3);
+    expect(screen.getByLabelText("Control loss probability")).toHaveValue(0);
+    expect(simulate).toHaveBeenCalledTimes(2);
+  });
+
+  it("runs its starting example at once when opened from the Quick Trial page", async () => {
+    simulate.mockImplementation(respondById);
+    render(<TrialGoesBadly runOnOpen />);
+    expect(await screen.findByTestId("results")).toBeInTheDocument();
+    expect(simulate).toHaveBeenCalledTimes(2);
+  });
+
+  it("waits for the user when opened from its own tab", () => {
+    render(<TrialGoesBadly />);
+    expect(simulate).not.toHaveBeenCalled();
   });
 
   it("marks the control-arm loss field on an imperfection-path 422", async () => {

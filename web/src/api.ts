@@ -1,6 +1,7 @@
 // Thin fetch client. Validation failures (HTTP 422) surface as ApiValidationError carrying
 // the engine's structured errors, so pages can highlight the exact offending field.
 
+import { withoutReferences } from "./lib/format";
 import type {
   ApiError,
   ExampleInfo,
@@ -29,7 +30,9 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, init);
   if (response.status === 422) {
     const body = (await response.json()) as { errors: ApiError[] };
-    throw new ApiValidationError(body.errors);
+    throw new ApiValidationError(
+      body.errors.map((error) => ({ ...error, message: withoutReferences(error.message) })),
+    );
   }
   if (!response.ok) {
     throw new Error(`${init?.method ?? "GET"} ${url} failed: ${response.status}`);

@@ -13,12 +13,18 @@ export function PlotlyChart({ data, layout, testId }: PlotlyChartProps) {
   useEffect(() => {
     const node = ref.current;
     if (!node) return;
-    void Plotly.react(node, data, {
-      autosize: true,
-      margin: { t: 40, r: 20, b: 45, l: 55 },
-      font: { family: "system-ui, sans-serif", size: 12 },
-      ...layout,
-    });
+    void Plotly.react(
+      node,
+      data,
+      {
+        autosize: true,
+        margin: { t: 40, r: 20, b: 45, l: 55 },
+        font: { family: "system-ui, sans-serif", size: 12 },
+        ...layout,
+      },
+      // Without a mouse to hover with, the toolbar would stay on top of the title and legend.
+      { displayModeBar: window.matchMedia("(hover: none)").matches ? false : "hover" },
+    );
   }, [data, layout]);
 
   useEffect(() => {

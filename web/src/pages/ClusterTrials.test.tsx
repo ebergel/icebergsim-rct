@@ -123,7 +123,8 @@ describe("ClusterTrials", () => {
     expect(within(sizeCards).getByText("4")).toBeInTheDocument();
     // Manifest-style formula line with the unrounded individual n per arm.
     const formula = screen.getByTestId("size-formula");
-    expect(formula).toHaveTextContent("design_effect_1_plus_m_minus_1_icc (SPEC §14.2)");
+    expect(formula).toHaveTextContent("design_effect_1_plus_m_minus_1_icc");
+    expect(screen.getByTestId("results")).not.toHaveTextContent(/SPEC|AXIOMS|§/);
     expect(formula).toHaveTextContent("196.221");
 
     // Simulated-design cards render the server summary verbatim.
@@ -148,7 +149,7 @@ describe("ClusterTrials", () => {
 
     // Engine notes rendered as a note banner, carrying the anti-conservative label.
     const notes = screen.getByTestId("notes");
-    expect(notes).toHaveTextContent("anti-conservative (AXIOMS §11)");
+    expect(notes).toHaveTextContent("anti-conservative");
 
     // Manifest line from the simulation response.
     const manifest = screen.getByTestId("manifest");
@@ -262,7 +263,8 @@ describe("ClusterTrials pre/post design", () => {
     const table = screen.getByTestId("pre-post-analysis-table");
     expect(table).toHaveTextContent("62.0%");
     expect(table).toHaveTextContent("55.0%");
-    expect(table).toHaveTextContent("matches the §15.1 formula");
+    expect(table).toHaveTextContent("primary analysis");
+    expect(screen.getByTestId("pre-post-results")).not.toHaveTextContent(/SPEC|AXIOMS|§/);
     expect(screen.getByTestId("pre-post-powers")).toBeInTheDocument();
     // The request carried the pre/post extras.
     const sent = clusterPrePost.mock.calls[0][0] as Record<string, unknown>;

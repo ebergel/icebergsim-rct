@@ -4,6 +4,8 @@
 
 import { useState } from "react";
 import { api, ApiValidationError } from "../api";
+import { Advanced } from "../components/Advanced";
+import { CheckboxField, SelectField } from "../components/Field";
 import { ImperfectionFieldset } from "../components/ImperfectionFields";
 import { NumberField } from "../components/NumberField";
 import { PlotlyChart } from "../components/PlotlyChart";
@@ -19,7 +21,8 @@ import {
   type ImperfectionForm,
   type QuickTrialForm,
 } from "../lib/definition";
-import { fmt, fmtPercent } from "../lib/format";
+import { fmt, fmtPercent, withoutReferences } from "../lib/format";
+import { HELP } from "../lib/help";
 import type { ApiError, PowerCurveResponse, SampleSizeResponse } from "../types";
 
 type Alternative = "two_sided" | "superiority_one_sided" | "noninferiority_one_sided";
@@ -214,6 +217,7 @@ export function SampleSizePower() {
           <legend>Planning assumptions</legend>
           <NumberField
             label="Control event risk"
+            help={HELP.controlRisk}
             value={form.controlRisk}
             onChange={(v) => set("controlRisk")(v ?? 0)}
             min={0}
@@ -223,6 +227,7 @@ export function SampleSizePower() {
           />
           <NumberField
             label="Intervention event risk"
+            help={HELP.interventionRisk}
             value={form.interventionRisk}
             onChange={(v) => set("interventionRisk")(v ?? 0)}
             min={0}
@@ -232,6 +237,7 @@ export function SampleSizePower() {
           />
           <NumberField
             label="Alpha"
+            help={HELP.alpha}
             value={form.alpha}
             onChange={(v) => set("alpha")(v ?? 0)}
             min={0}
@@ -241,6 +247,7 @@ export function SampleSizePower() {
           />
           <NumberField
             label="Desired power"
+            help={HELP.desiredPower}
             value={form.power}
             onChange={(v) => set("power")(v ?? 0)}
             min={0}
@@ -250,6 +257,7 @@ export function SampleSizePower() {
           />
           <NumberField
             label="Allocation ratio (intervention : control)"
+            help={HELP.allocationRatio}
             value={form.ratio}
             onChange={(v) => set("ratio")(v ?? 0)}
             min={0}
@@ -257,53 +265,47 @@ export function SampleSizePower() {
             error={errors.fields.ratio}
             hint="1 = equal arms"
           />
-          <label className={`field${errors.fields.alternative ? " field-error" : ""}`}>
-            <span className="field-label">Alternative hypothesis</span>
-            <select
-              value={form.alternative}
-              onChange={(event) => set("alternative")(event.target.value as Alternative)}
-              aria-label="Alternative hypothesis"
-              aria-invalid={errors.fields.alternative ? true : undefined}
-            >
-              <option value="two_sided">two-sided</option>
-              <option value="superiority_one_sided">superiority (one-sided)</option>
-              <option value="noninferiority_one_sided">non-inferiority (one-sided)</option>
-            </select>
-            {errors.fields.alternative && (
-              <span className="field-message" role="alert">
-                {errors.fields.alternative}
-              </span>
-            )}
-          </label>
+          <SelectField
+            label="Alternative hypothesis"
+            help={HELP.alternative}
+            value={form.alternative}
+            options={[
+              ["two_sided", "two-sided"],
+              ["superiority_one_sided", "superiority (one-sided)"],
+              ["noninferiority_one_sided", "non-inferiority (one-sided)"],
+            ]}
+            onChange={set("alternative")}
+            error={errors.fields.alternative}
+          />
         </fieldset>
         <fieldset>
           <legend>Simulation</legend>
           <NumberField
             label="Simulations"
+            help={HELP.nSimulationsCurve}
             value={form.nSimulations}
             onChange={(v) => set("nSimulations")(v ?? 0)}
             min={100}
             step={100}
             error={errors.fields.nSimulations}
-            hint="replicates per curve point"
           />
-          <NumberField
-            label="Random seed"
-            value={form.randomSeed}
-            onChange={set("randomSeed")}
-            allowEmpty
-            error={errors.fields.randomSeed}
-            hint="empty = non-reproducible"
-          />
-          <label className="checkbox">
-            <input
-              type="checkbox"
-              checked={pragmaticEnabled}
-              onChange={(event) => setPragmaticEnabled(event.target.checked)}
-              data-testid="pragmatic-toggle"
+          <Advanced hasError={Boolean(errors.fields.randomSeed)}>
+            <NumberField
+              label="Random seed"
+              help={HELP.randomSeed}
+              value={form.randomSeed}
+              onChange={set("randomSeed")}
+              allowEmpty
+              error={errors.fields.randomSeed}
             />
-            <span>Also simulate achieved power under pragmatic assumptions</span>
-          </label>
+          </Advanced>
+          <CheckboxField
+            label="Also simulate achieved power under pragmatic assumptions"
+            help={HELP.pragmatic}
+            checked={pragmaticEnabled}
+            onChange={setPragmaticEnabled}
+            testId="pragmatic-toggle"
+          />
         </fieldset>
         {pragmaticEnabled && (
           <>
@@ -311,12 +313,12 @@ export function SampleSizePower() {
               <legend>Pragmatic scenario</legend>
               <NumberField
                 label="Untreated event risk"
+                help={HELP.untreatedRisk}
                 value={untreatedRisk}
                 onChange={(v) => setUntreatedRisk(v ?? 0)}
                 min={0}
                 max={1}
                 step={0.01}
-                hint="event risk when noncompliant (neither treatment)"
               />
             </fieldset>
             <ImperfectionFieldset
@@ -375,7 +377,7 @@ export function SampleSizePower() {
             />
           </div>
           <p className="manifest" data-testid="formula">
-            formula: {plan.size.formula} · allocation ratio{" "}
+            formula: {withoutReferences(plan.size.formula)} · allocation ratio{" "}
             {plan.size.allocation_ratio_intervention_to_control}
           </p>
           {curve && (

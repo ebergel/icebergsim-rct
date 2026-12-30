@@ -120,7 +120,7 @@ const RESPONSE: SubgroupsResponse = {
       ],
     },
   },
-  warnings: [],
+  warnings: ["low_risk: zero_event_cell_replicates:22"],
   notes: [
     "Aggregate analyzed from per-replicate summed 2x2 counts across subgroups (SPEC §12.2).",
   ],
@@ -154,6 +154,10 @@ describe("RiskSubgroups", () => {
     expect(aggregateRow).toHaveTextContent("—");
     expect(aggregateRow).not.toHaveTextContent("200"); // no summed 100+100
 
+    expect(screen.getByTestId("subgroup-warnings")).toHaveTextContent(
+      "low_risk: In 22 of the 3,000 simulated trials",
+    );
+
     // Forest chart mounts.
     expect(screen.getByTestId("forest")).toBeInTheDocument();
 
@@ -162,6 +166,7 @@ describe("RiskSubgroups", () => {
       "summed 2x2 counts across subgroups",
     );
     expect(screen.getByTestId("manifest")).toHaveTextContent("3,000 simulations");
+    expect(screen.getByTestId("results")).not.toHaveTextContent(/SPEC|AXIOMS|§/);
 
     // The family was built with shared n_simulations/seed on every subgroup (SPEC §12.1).
     expect(subgroups).toHaveBeenCalledTimes(1);

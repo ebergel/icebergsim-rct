@@ -3,10 +3,15 @@
 
 import { useState } from "react";
 import { api, ApiValidationError } from "../api";
+import { Advanced } from "../components/Advanced";
+import { ExamplePicker, type ExampleChoice } from "../components/ExamplePicker";
+import { CheckboxField } from "../components/Field";
 import { NumberField } from "../components/NumberField";
 import { downloadJson } from "../lib/download";
+import { ResultInWords } from "../components/ResultInWords";
 import { ResultPlots } from "../components/ResultPlots";
 import { SummaryCards } from "../components/SummaryCards";
+import { TechnicalDetails } from "../components/TechnicalDetails";
 import {
   buildDefinition,
   DEFAULT_FORM,
@@ -14,18 +19,37 @@ import {
   type MappedErrors,
   type QuickTrialForm,
 } from "../lib/definition";
+import { exampleFor, QUICK_EXAMPLES } from "../lib/examples";
+import { HELP } from "../lib/help";
+import { describeResult, type Scenario } from "../lib/sentences";
+import { useReveal } from "../lib/useReveal";
 import type { SimulationResponse } from "../types";
+
+// A result together with the inputs that produced it, so the text stays true if the form changes.
+interface CompletedRun {
+  result: SimulationResponse;
+  scenario: Scenario;
+  lesson: string | undefined;
+}
+
+// This one needs the fields of the Trial Goes Badly page, so it opens that page.
+const OTHER_PAGE_EXAMPLE: ExampleChoice = {
+  key: "goes-badly",
+  title: "Patients drop out or skip the treatment",
+  description: "What happens to a well-planned trial. Opens “Trial Goes Badly”.",
+};
 
 const NO_ERRORS: MappedErrors = { fields: {}, general: [] };
 
-export function QuickTrial() {
+export function QuickTrial({ onOpenTrialGoesBadly }: { onOpenTrialGoesBadly: () => void }) {
   const [form, setForm] = useState<QuickTrialForm>(DEFAULT_FORM);
   const [includeTypeI, setIncludeTypeI] = useState(false);
-  const [result, setResult] = useState<SimulationResponse | null>(null);
+  const [completed, setCompleted] = useState<CompletedRun | null>(null);
   const [errors, setErrors] = useState<MappedErrors>(NO_ERRORS);
   const [running, setRunning] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
+  const { ref: resultsRef, revealNext } = useReveal(completed);
 
   async function downloadResult() {
     // Re-fetch with the raw per-replicate arrays included (SPEC §2.9 export shape),
@@ -52,17 +76,32 @@ export function QuickTrial() {
   const set = <K extends keyof QuickTrialForm>(key: K) => (value: QuickTrialForm[K]) =>
     setForm((current) => ({ ...current, [key]: value }));
 
-  async function run() {
+  function pickExample(key: string) {
+    const example = QUICK_EXAMPLES.find((e) => e.key === key);
+    if (!example) {
+      onOpenTrialGoesBadly();
+      return;
+    }
+    setForm(example.inputs);
+    revealNext();
+    void run(example.inputs);
+  }
+
+  async function run(inputs: QuickTrialForm) {
     setRunning(true);
     setErrors(NO_ERRORS);
     setFailure(null);
     try {
-      const response = await api.simulate(buildDefinition(form), {
+      const response = await api.simulate(buildDefinition(inputs), {
         includeTypeIError: includeTypeI,
       });
-      setResult(response);
+      setCompleted({
+        result: response,
+        scenario: inputs,
+        lesson: exampleFor(QUICK_EXAMPLES, inputs)?.lesson,
+      });
     } catch (error) {
-      setResult(null);
+      setCompleted(null);
       if (error instanceof ApiValidationError) {
         setErrors(mapErrorsToFields(error.errors));
       } else {
@@ -75,17 +114,24 @@ export function QuickTrial() {
 
   return (
     <section>
+      <ExamplePicker
+        examples={[...QUICK_EXAMPLES, OTHER_PAGE_EXAMPLE]}
+        selected={exampleFor(QUICK_EXAMPLES, form)?.key}
+        disabled={running}
+        onPick={pickExample}
+      />
       <form
         className="controls"
         onSubmit={(event) => {
           event.preventDefault();
-          void run();
+          void run(form);
         }}
       >
         <fieldset>
           <legend>Design</legend>
           <NumberField
             label="Total sample size"
+            help={HELP.totalN}
             value={form.totalN}
             onChange={(v) => set("totalN")(v ?? 0)}
             min={2}
@@ -94,6 +140,7 @@ export function QuickTrial() {
           />
           <NumberField
             label="Intervention fraction"
+            help={HELP.interventionFraction}
             value={form.interventionFraction}
             onChange={(v) => set("interventionFraction")(v ?? 0)}
             min={0}
@@ -103,6 +150,7 @@ export function QuickTrial() {
           />
           <NumberField
             label="Control event risk"
+            help={HELP.controlRisk}
             value={form.controlRisk}
             onChange={(v) => set("controlRisk")(v ?? 0)}
             min={0}
@@ -112,6 +160,7 @@ export function QuickTrial() {
           />
           <NumberField
             label="Intervention event risk"
+            help={HELP.interventionRisk}
             value={form.interventionRisk}
             onChange={(v) => set("interventionRisk")(v ?? 0)}
             min={0}
@@ -124,6 +173,7 @@ export function QuickTrial() {
           <legend>Analysis & simulation</legend>
           <NumberField
             label="Alpha"
+            help={HELP.alpha}
             value={form.alpha}
             onChange={(v) => set("alpha")(v ?? 0)}
             min={0}
@@ -133,39 +183,39 @@ export function QuickTrial() {
           />
           <NumberField
             label="Simulations"
+            help={HELP.nSimulations}
             value={form.nSimulations}
             onChange={(v) => set("nSimulations")(v ?? 0)}
             min={100}
             step={100}
             error={errors.fields.nSimulations}
-            hint="≥ 3000 recommended for reported output"
           />
-          <NumberField
-            label="Random seed"
-            value={form.randomSeed}
-            onChange={set("randomSeed")}
-            allowEmpty
-            error={errors.fields.randomSeed}
-            hint="empty = non-reproducible"
-          />
-          <NumberField
-            label="Untreated event risk"
-            value={form.untreatedRisk}
-            onChange={(v) => set("untreatedRisk")(v ?? 0)}
-            min={0}
-            max={1}
-            step={0.01}
-            error={errors.fields.untreatedRisk}
-            hint="used only when noncompliance is modeled"
-          />
-          <label className="checkbox">
-            <input
-              type="checkbox"
-              checked={includeTypeI}
-              onChange={(event) => setIncludeTypeI(event.target.checked)}
+          <Advanced hasError={Boolean(errors.fields.randomSeed ?? errors.fields.untreatedRisk)}>
+            <NumberField
+              label="Random seed"
+              help={HELP.randomSeed}
+              value={form.randomSeed}
+              onChange={set("randomSeed")}
+              allowEmpty
+              error={errors.fields.randomSeed}
             />
-            <span>Also estimate Type I error (null simulation)</span>
-          </label>
+            <NumberField
+              label="Untreated event risk"
+              help={HELP.untreatedRiskUnused}
+              value={form.untreatedRisk}
+              onChange={(v) => set("untreatedRisk")(v ?? 0)}
+              min={0}
+              max={1}
+              step={0.01}
+              error={errors.fields.untreatedRisk}
+            />
+          </Advanced>
+          <CheckboxField
+            label="Also estimate Type I error (null simulation)"
+            help={HELP.typeIError}
+            checked={includeTypeI}
+            onChange={setIncludeTypeI}
+          />
         </fieldset>
         <button type="submit" disabled={running} data-testid="run-button">
           {running ? "Simulating…" : "Run simulation"}
@@ -186,10 +236,15 @@ export function QuickTrial() {
           {failure}
         </p>
       )}
-      {result && (
-        <div data-testid="results">
-          <SummaryCards result={result} />
-          <ResultPlots result={result} />
+      {completed && (
+        <div data-testid="results" ref={resultsRef}>
+          <ResultInWords
+            words={describeResult(completed.result, completed.scenario)}
+            lesson={completed.lesson}
+          />
+          <SummaryCards result={completed.result} scenario={completed.scenario} />
+          <ResultPlots result={completed.result} />
+          <TechnicalDetails result={completed.result} />
           <button
             type="button"
             className="tab"

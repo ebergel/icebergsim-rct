@@ -5,6 +5,9 @@
 
 import { useState } from "react";
 import { api, ApiValidationError } from "../api";
+import { Advanced } from "../components/Advanced";
+import { TextField } from "../components/Field";
+import { MessageList } from "../components/MessageList";
 import { NumberField } from "../components/NumberField";
 import { PlotlyChart } from "../components/PlotlyChart";
 import {
@@ -17,43 +20,14 @@ import {
   type SubgroupSharedForm,
 } from "../lib/definition";
 import { fmt, fmtCi, fmtPercent } from "../lib/format";
+import { HELP } from "../lib/help";
+import { describeWarning } from "../lib/sentences";
 import type { ForestRowT, SubgroupsResponse, Summary } from "../types";
 
 const NO_ERRORS: MappedSubgroupErrors = { rows: {}, general: [] };
 
 const SUBGROUP_COLOR = "#2563eb";
 const AGGREGATE_COLOR = "#dc2626";
-
-// Plain text input styled like NumberField, for subgroup id/label.
-function TextField({
-  label,
-  value,
-  onChange,
-  error,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  error?: string;
-}) {
-  return (
-    <label className={`field${error ? " field-error" : ""}`}>
-      <span className="field-label">{label}</span>
-      <input
-        type="text"
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        aria-label={label}
-        aria-invalid={error ? true : undefined}
-      />
-      {error && (
-        <span className="field-message" role="alert">
-          {error}
-        </span>
-      )}
-    </label>
-  );
-}
 
 // One CI segment + one marker per forest row, both built directly from server values.
 // No client arithmetic: the segment endpoints ARE rr_low/rr_high and the marker IS rr.
@@ -170,18 +144,21 @@ export function RiskSubgroups() {
               <legend>Subgroup {index + 1}</legend>
               <TextField
                 label={`Subgroup ${index + 1} id`}
+                help={HELP.subgroupId}
                 value={row.id}
                 onChange={(v) => updateRow(index, { id: v })}
                 error={rowErrors.id}
               />
               <TextField
                 label={`Subgroup ${index + 1} label`}
+                help={HELP.subgroupLabel}
                 value={row.label}
                 onChange={(v) => updateRow(index, { label: v })}
                 error={rowErrors.label}
               />
               <NumberField
                 label={`Subgroup ${index + 1} total N`}
+                help={HELP.subgroupN}
                 value={row.totalN}
                 onChange={(v) => updateRow(index, { totalN: v ?? 0 })}
                 min={2}
@@ -190,6 +167,7 @@ export function RiskSubgroups() {
               />
               <NumberField
                 label={`Subgroup ${index + 1} control risk`}
+                help={HELP.subgroupControlRisk}
                 value={row.controlRisk}
                 onChange={(v) => updateRow(index, { controlRisk: v ?? 0 })}
                 min={0}
@@ -199,6 +177,7 @@ export function RiskSubgroups() {
               />
               <NumberField
                 label={`Subgroup ${index + 1} intervention risk`}
+                help={HELP.subgroupInterventionRisk}
                 value={row.interventionRisk}
                 onChange={(v) => updateRow(index, { interventionRisk: v ?? 0 })}
                 min={0}
@@ -208,6 +187,7 @@ export function RiskSubgroups() {
               />
               <button
                 type="button"
+                className="secondary"
                 onClick={() => removeRow(index)}
                 disabled={rows.length === 1}
                 aria-label={`Remove subgroup ${index + 1}`}
@@ -217,13 +197,14 @@ export function RiskSubgroups() {
             </fieldset>
           );
         })}
-        <button type="button" onClick={addRow} data-testid="add-subgroup">
+        <button type="button" className="secondary" onClick={addRow} data-testid="add-subgroup">
           Add subgroup
         </button>
         <fieldset>
           <legend>Shared analysis &amp; simulation</legend>
           <NumberField
             label="Alpha"
+            help={HELP.alphaShared}
             value={shared.alpha}
             onChange={(v) => setSharedField("alpha")(v ?? 0)}
             min={0}
@@ -232,31 +213,33 @@ export function RiskSubgroups() {
           />
           <NumberField
             label="Simulations"
+            help={HELP.nSimulationsShared}
             value={shared.nSimulations}
             onChange={(v) => setSharedField("nSimulations")(v ?? 0)}
             min={100}
             step={100}
-            hint="shared by every subgroup (SPEC §12.1)"
           />
-          <NumberField
-            label="Random seed"
-            value={shared.randomSeed}
-            onChange={setSharedField("randomSeed")}
-            allowEmpty
-            hint="shared by every subgroup (SPEC §12.1); empty = non-reproducible"
-          />
-          <NumberField
-            label="Untreated event risk"
-            value={shared.untreatedRisk}
-            onChange={(v) => setSharedField("untreatedRisk")(v ?? 0)}
-            min={0}
-            max={1}
-            step={0.01}
-            hint="used only when noncompliance is modeled"
-          />
-          <p className="muted">
-            SPEC §12.1: every subgroup trial runs with the same number of simulations and
-            the same random seed policy.
+          <Advanced hasError={false}>
+            <NumberField
+              label="Random seed"
+              help={HELP.randomSeed}
+              value={shared.randomSeed}
+              onChange={setSharedField("randomSeed")}
+              allowEmpty
+            />
+            <NumberField
+              label="Untreated event risk"
+              help={HELP.untreatedRiskUnused}
+              value={shared.untreatedRisk}
+              onChange={(v) => setSharedField("untreatedRisk")(v ?? 0)}
+              min={0}
+              max={1}
+              step={0.01}
+            />
+          </Advanced>
+          <p className="muted fieldset-note">
+            Every subgroup uses these same settings, so that they can be added up into one
+            combined trial.
           </p>
         </fieldset>
         <button type="submit" disabled={running} data-testid="run-button">
@@ -299,50 +282,52 @@ function Results({ response }: { response: SubgroupsResponse }) {
 
   return (
     <div data-testid="results">
-      <table data-testid="subgroup-table">
-        <thead>
-          <tr>
-            <th scope="col">Subgroup</th>
-            <th scope="col">n (control / intervention)</th>
-            <th scope="col">Power</th>
-            <th scope="col">Mean CER</th>
-            <th scope="col">Mean EER</th>
-            <th scope="col">Mean ARR [95% CI]</th>
-            <th scope="col">Mean RR [95% CI]</th>
-            <th scope="col">Mean RRR</th>
-          </tr>
-        </thead>
-        <tbody>
-          {response.subgroups.map((row) => (
-            <tr key={row.id}>
-              <th scope="row">{row.label}</th>
-              <td>
-                {row.n_control} / {row.n_intervention}
-              </td>
-              {summaryCells(row.summary).map((cell, i) => (
-                <td key={i}>{cell}</td>
+      <div className="table-wrap">
+        <table data-testid="subgroup-table">
+          <thead>
+            <tr>
+              <th scope="col">Subgroup</th>
+              <th scope="col">n (control / intervention)</th>
+              <th scope="col">Power</th>
+              <th scope="col">Mean CER</th>
+              <th scope="col">Mean EER</th>
+              <th scope="col">Mean ARR [95% CI]</th>
+              <th scope="col">Mean RR [95% CI]</th>
+              <th scope="col">Mean RRR</th>
+            </tr>
+          </thead>
+          <tbody>
+            {response.subgroups.map((row) => (
+              <tr key={row.id}>
+                <th scope="row">{row.label}</th>
+                <td>
+                  {row.n_control} / {row.n_intervention}
+                </td>
+                {summaryCells(row.summary).map((cell, i) => (
+                  <td key={i}>{cell}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr data-testid="aggregate-row">
+              <th scope="row">
+                <strong>Aggregate (combined trial)</strong>
+              </th>
+              {/* No client-side summing of arm sizes: the engine reports no aggregate n. */}
+              <td>—</td>
+              {aggregateCells.map((cell, i) => (
+                <td key={i}>
+                  <strong>{cell}</strong>
+                </td>
               ))}
             </tr>
-          ))}
-        </tbody>
-        <tfoot>
-          <tr data-testid="aggregate-row">
-            <th scope="row">
-              <strong>Aggregate (combined trial)</strong>
-            </th>
-            {/* No client-side summing of arm sizes: the engine reports no aggregate n. */}
-            <td>—</td>
-            {aggregateCells.map((cell, i) => (
-              <td key={i}>
-                <strong>{cell}</strong>
-              </td>
-            ))}
-          </tr>
-        </tfoot>
-      </table>
+          </tfoot>
+        </table>
+      </div>
       <p className="muted">
-        Aggregate row computed by the engine from summed per-replicate 2×2 counts (SPEC
-        §12.2), not by averaging subgroup effects.
+        The aggregate row adds up the patients and events of all subgroups in each simulated
+        trial. It is not an average of the subgroup results.
       </p>
 
       <div className="plots">
@@ -352,7 +337,7 @@ function Results({ response }: { response: SubgroupsResponse }) {
           layout={{
             title: { text: "Relative risk by subgroup (forest plot)" },
             xaxis: { title: { text: "relative risk (RR, log scale)" }, type: "log" },
-            yaxis: { autorange: "reversed" },
+            yaxis: { autorange: "reversed", automargin: true },
             shapes: [
               {
                 type: "line",
@@ -369,20 +354,14 @@ function Results({ response }: { response: SubgroupsResponse }) {
         />
       </div>
 
-      {response.warnings.length > 0 && (
-        <ul className="banner banner-warning" data-testid="subgroup-warnings">
-          {response.warnings.map((warning) => (
-            <li key={warning}>{warning}</li>
-          ))}
-        </ul>
-      )}
-      {response.notes.length > 0 && (
-        <ul className="banner banner-note" data-testid="subgroup-notes">
-          {response.notes.map((note) => (
-            <li key={note}>{note}</li>
-          ))}
-        </ul>
-      )}
+      <MessageList
+        kind="warning"
+        messages={response.warnings.map((warning) =>
+          describeWarning(warning, response.manifest.n_simulations),
+        )}
+        testId="subgroup-warnings"
+      />
+      <MessageList kind="note" messages={response.notes} testId="subgroup-notes" />
       <p className="manifest" data-testid="manifest">
         {response.manifest.n_simulations.toLocaleString()} simulations per subgroup · seed{" "}
         {response.manifest.random_seed ?? "none"} · {response.manifest.rng_algorithm} ·
